@@ -1,0 +1,57 @@
+# Tilo Widgets
+
+![Tilo Widgets](brand/repository-banner.png)
+
+DOT / tilo Original is a collection of dot-matrix Home Screen widgets for Scriptable on iPhone.
+
+| Script | Displays |
+| --- | --- |
+| [Clock](dist/clock.js) | Local time, with a 12-hour or 24-hour display |
+| [Battery](dist/battery.js) | Battery level and charging status when available |
+| [Day Progress](dist/day-progress.js) | Elapsed share of the current local day |
+| [Year Progress](dist/year-progress.js) | Elapsed share of the current local calendar year |
+
+## Install on iPhone
+
+1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
+2. In Scriptable, tap **+**, paste the script, and give it a distinct name, such as **Tilo Clock**. Run it in the app to preview the small layout.
+3. Add a Scriptable widget to the Home Screen. Choose Small, Medium, or Large. Long-press it, tap **Edit Widget**, and select your saved script.
+4. Optionally enter a parameter such as `dark,lavender,12h`. Leave it blank for system appearance, monochrome, and 24-hour time.
+
+Parameters are comma-separated and positional. Leave an empty slot to keep its default, as in `,blue`.
+
+| Position | Choices |
+| --- | --- |
+| Appearance | `auto`, `light`, `dark` |
+| Accent | `mono`, `lavender`, `blue` |
+| Clock format | `24h`, `12h` |
+
+In dark mode, the accent colors the main dot-matrix value on all four widgets. In both appearances, it also colors the completed progress dots on Battery, Day Progress and Year Progress. To preview a different Home Screen size, set `previewSize` to `medium` or `large` in the script. Lock Screen widgets are outside this release.
+
+Each displayed value is a snapshot from the last render. Scriptable's `refreshAfterDate` sets the earliest eligible refresh. iOS controls when the widget actually refreshes, so the displayed time or progress can lag. [Scriptable refresh behavior](https://docs.scriptable.app/listwidget/#refreshafterdate)
+
+Day and year progress use elapsed time between local calendar boundaries, accounting for daylight-saving changes and leap years. Percentages are rounded down for calendar progress and to the nearest integer for battery.
+
+## Develop
+
+Use Node.js 22 or later. The build and tests use Node's standard library and need no package installation.
+
+```sh
+npm run build
+npm run check:dist
+npm test
+```
+
+- `src/providers.js` prepares clock, battery and calendar data.
+- `src/font.js` and `src/sizing.js` define the matrix glyphs and layout.
+- `src/renderer.js` draws the matrix and builds the widget.
+- `src/theme.js` resolves parameters and reads the original Tilo color tokens in `brand/tilo.json`.
+- `src/scriptable.js` handles preview and Home Screen execution.
+- `scripts/build.cjs` generates four standalone files. Commit regenerated `dist/` files with changes to source.
+
+## Phase 1 status
+
+- Initial spend ₹0. Scripts run locally and require no paid service or API key.
+- Automated checks cover provider logic, calendar boundaries, themes, fitting and execution against mocked Scriptable APIs.
+- Battery and Day Progress have rendered on a physical iPhone in small size. The updated dark accent has also been confirmed on Battery. Accent checks on the other widgets, Clock and Year Progress rendering, other sizes, and refresh behavior are pending.
+- Tilo Widgets name availability remains pending.

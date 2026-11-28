@@ -1,0 +1,11 @@
+{
+  "name": "tilo-widgets",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "check:dist": "node scripts/build.cjs --check",
+    "test": "node --test"
+  }
+}

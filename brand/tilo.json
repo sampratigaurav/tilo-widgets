@@ -1,0 +1,49 @@
+{
+  "color": {
+    "white": "#FFFFFF",
+    "ink": "#101010",
+    "mist": "#F2F2F2",
+    "gray-strong": "#737373",
+    "gray-soft": "#9E9E9E",
+    "charcoal": "#242424",
+    "lavender": "#C7B5FF",
+    "pale-blue": "#BEDCFF"
+  },
+  "theme": {
+    "light": {
+      "surface": "#FFFFFF",
+      "foreground": "#101010",
+      "muted-surface": "#F2F2F2",
+      "tile": "#737373"
+    },
+    "dark": {
+      "surface": "#101010",
+      "foreground": "#FFFFFF",
+      "muted-surface": "#242424",
+      "tile": "#9E9E9E"
+    }
+  },
+  "typography": {
+    "font-sans": "\"Plus Jakarta Sans\", system-ui, sans-serif",
+    "font-mono": "\"JetBrains Mono\", ui-monospace, monospace",
+    "weight-regular": 400,
+    "weight-medium": 500,
+    "weight-semibold": 600,
+    "weight-bold": 750
+  },
+  "radius": {
+    "radius-small": "8px",
+    "radius-tile": "12px",
+    "radius-card": "24px"
+  },
+  "spacing": {
+    "space-1": "4px",
+    "space-2": "8px",
+    "space-3": "12px",
+    "space-4": "16px",
+    "space-6": "24px",
+    "space-8": "32px",
+    "space-12": "48px",
+    "space-16": "64px"
+  }
+}
