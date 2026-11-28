@@ -53,5 +53,5 @@ npm test
 
 - Initial spend ₹0. Scripts run locally and require no paid service or API key.
 - Automated checks cover provider logic, calendar boundaries, themes, fitting and execution against mocked Scriptable APIs.
-- Battery and Day Progress have rendered on a physical iPhone in small size. The updated dark accent has also been confirmed on Battery. Accent checks on the other widgets, Clock and Year Progress rendering, other sizes, and refresh behavior are pending.
+- The Phase 1 iPhone checks passed: all four widgets rendered, Battery and Year Progress displayed their dark accents, and the Medium and Large layouts fit. Clock showed the correct time when rendered. Refresh timing remains controlled by iOS.
 - Tilo Widgets name availability remains pending.
