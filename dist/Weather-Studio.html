@@ -1,0 +1,1224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilo Weather Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101010;color:#fff}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1100px;margin:auto;padding:44px 24px 64px}
+h1{margin:0 0 28px;font-size:clamp(32px,5vw,50px);letter-spacing:-.055em}
+h2{font-size:22px;letter-spacing:-.03em;margin:28px 0 14px}
+header{display:flex;align-items:baseline;gap:18px}
+.wordmark{font-size:26px;font-weight:800;letter-spacing:-.08em;color:#c7b5ff}
+.workspace{display:grid;grid-template-columns:1.12fr 1fr;gap:22px}
+.stage{display:grid;align-items:center;justify-items:center;min-height:306px;padding:26px 15px;background:#242424;border-radius:24px}
+canvas{display:block;max-width:100%;height:auto;background:#000;border-radius:20px}
+#preview{width:min(100%,var(--display-width))}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;background:#181818;border:1px solid #333;border-radius:24px;padding:17px}
+label{display:grid;gap:4px;font-size:13px;color:#e0e0e0;min-width:0}
+label.toggle{display:flex;align-items:center;gap:7px}
+label[hidden]{display:none}
+select,input:not([type=checkbox]),textarea{width:100%;min-width:0;border:1px solid #484848;border-radius:8px;background:#242424;color:#fff;padding:8px;font:inherit}
+input[type=range]{padding:3px 0;accent-color:#c7b5ff}
+input[type=color]{height:35px;padding:3px}
+input[type=checkbox]{accent-color:#c7b5ff}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button{border:1px solid #595959;border-radius:8px;padding:8px 12px;background:#242424;color:#fff;font:inherit;cursor:pointer}
+button.primary{background:#c7b5ff;border-color:#c7b5ff;color:#101010;font-weight:650}
+button:hover{border-color:#fff}
+textarea{height:69px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+p{color:#bdbdbd;font-size:13px;margin:8px 0 0}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+figure{margin:0;background:#242424;border-radius:16px;padding:10px;display:grid;gap:8px;place-items:center}
+figure canvas{width:min(100%,var(--card-width));border-radius:12px}
+figcaption{font-size:13px;color:#eee}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}#gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="wordmark">tilo.</span><h1>Weather Studio</h1></header>
+<div class="workspace">
+<div>
+<div class="stage"><canvas id="preview" role="img"></canvas></div>
+<div class="actions"><button class="primary" id="copy">Copy configuration</button><button id="reset">Reset</button><span id="status" role="status"></span></div>
+<label>Widget parameter JSON<textarea id="output" readonly spellcheck="false"></textarea></label>
+<p>Illustrative weather data. Paste the configuration into the matching Small or Medium Scriptable widget’s Parameter field.</p>
+</div>
+<form id="controls"></form>
+</div>
+<h2>Original collection</h2>
+<div id="gallery"></div>
+</main>
+<script>(function () {
+const modules = {
+"weather/studio": function (module, require) {
+const { configure, layouts, editions, presets, metrics, reference, original } = require("weather/config");
+const { icons } = require("weather/icons");
+const { displayModel, conditionLabels } = require("weather/model");
+const { renderWeather } = require("weather/face");
+const { example } = require("weather/sample");
+
+const form = document.getElementById('controls');
+const preview = document.getElementById('preview');
+const output = document.getElementById('output');
+const status = document.getElementById('status');
+const pretty = key => key.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+const fields = {};
+const ranges = {
+  temperature: [-30, 55, 1], rain: [0, 100, 1], daylight: [0, 100, 1], glow: [0, 100, 5],
+  brightness: [20, 100, 5], roundness: [0, 50, 5],
+};
+const unitChoices = {
+  temperature: ['C', 'F'], windSpeed: ['km/h', 'mph', 'm/s'], precipitation: ['mm', 'in'],
+  pressure: ['hPa', 'inHg'], visibility: ['km', 'mi'], timeFormat: ['24h', '12h'],
+};
+const unitNames = {
+  temperature: 'Temperature unit', windSpeed: 'Wind units', precipitation: 'Precipitation units',
+  pressure: 'Pressure units', visibility: 'Visibility units', timeFormat: 'Time format',
+};
+const previewFields = ['condition', 'temperature', 'rain', 'daylight'];
+
+function field(key, title, type, values = [], optionLabel = pretty) {
+  const label = document.createElement('label');
+  const caption = document.createElement('span');
+  caption.textContent = title;
+  caption.id = 'label-' + key;
+  const input = document.createElement(type === 'select' ? 'select' : 'input');
+  input.setAttribute('aria-labelledby', caption.id);
+  if (type === 'select') values.forEach(value => input.add(new Option(optionLabel(value), value)));
+  else input.type = type;
+  if (ranges[key]) [input.min, input.max, input.step] = ranges[key];
+  if (type === 'checkbox') label.className = 'toggle';
+  label.append(type === 'checkbox' ? input : caption, type === 'checkbox' ? caption : input);
+  form.append(label);
+  fields[key] = { input, caption, title, label };
+}
+field('layout', 'Layout', 'select', Object.keys(layouts));
+field('condition', 'Preview condition', 'select', Object.keys(icons), key => pretty(conditionLabels[key].toLowerCase()) +
+  (key === 'partly-night' ? ' (night)' : ''));
+field('temperature', 'Preview temperature', 'range');
+field('rain', 'Preview rain probability', 'range');
+field('daylight', 'Preview daylight', 'range');
+for (const [key, title, values] of [
+  ['colorMode', 'Color mode', ['monochrome', 'custom', 'adaptive', 'instrument']],
+  ['edition', 'LED edition', Object.keys(editions)], ['preset', 'Illumination', Object.keys(presets)],
+  ['forecastMode', 'Forecast', ['hourly', 'daily']], ['thermalHours', 'Thermal hours', ['12', '24']],
+  ['gaugeMode', 'Rain gauge', ['ring', 'matrix']],
+  ['locationMode', 'Location mode', ['fixed', 'coordinates', 'device']],
+]) field(key, title, 'select', values);
+field('color', 'Custom hex', 'color');
+for (const key of ['glow', 'brightness', 'roundness']) field(key, pretty(key), 'range');
+for (const [key, choices] of Object.entries(unitChoices)) field('unit-' + key, unitNames[key], 'select', choices, value => value);
+for (const [key, title] of [['name', 'City or display name'], ['latitude', 'Latitude'], ['longitude', 'Longitude'], ['timezone', 'IANA timezone']]) {
+  field('location-' + key, title, key === 'latitude' || key === 'longitude' ? 'number' : 'text');
+  if (key === 'latitude' || key === 'longitude') fields['location-' + key].input.step = 'any';
+}
+for (const [key, title] of Object.entries({
+  allowCachedLocation: 'Use saved location', showInactivePixels: 'Inactive pixels',
+  showLocation: 'Location label', showHighLow: 'High and low', showCondition: 'Condition label',
+  showTemperature: 'Temperature label', showFeelsLike: 'Feels like', showRainProbability: 'Rain chance',
+  showConditionIcon: 'Condition icon', showDataAge: 'Data timestamp', pureIcon: 'Pure icon',
+  showScale: 'Thermal scale', showExtrema: 'Thermal extrema', showTimeLabels: 'Thermal times',
+  showSunrise: 'Sunrise', showSunset: 'Sunset', showCountdown: 'Countdown',
+  showDaylightDuration: 'Daylight duration', partialSegments: 'Partial rain segments',
+  automaticNightMode: 'Automatic Night preset', useDayNightVariants: 'Day and night icons',
+})) field(key, title, 'checkbox');
+for (let i = 0; i < 4; i++) field('metric' + i, 'Metric ' + (i + 1), 'select', Object.keys(metrics), key => metrics[key]);
+
+const entry = key => fields[key].input;
+const value = key => entry(key).value;
+function set(key, x) {
+  if (entry(key).type === 'checkbox') entry(key).checked = x;
+  else entry(key).value = x ?? '';
+}
+
+function defaults(layout, resetAll = false) {
+  const options = configure(layout);
+  for (const [key, val] of Object.entries(options)) {
+    if (!(key in fields)) continue;
+    if (['glow', 'brightness', 'roundness'].includes(key)) set(key, val * 100);
+    else set(key, val);
+  }
+  options.metrics.forEach((key, i) => set('metric' + i, key));
+  if (resetAll) {
+    set('condition', 'partly');
+    set('temperature', 24);
+    set('rain', 70);
+    set('daylight', 64);
+    set('locationMode', options.location.mode);
+    set('allowCachedLocation', options.location.allowCachedLocation);
+    for (const key of ['name', 'latitude', 'longitude', 'timezone']) set('location-' + key, options.location[key]);
+    for (const [key, val] of Object.entries(options.units)) set('unit-' + key, val);
+  }
+}
+
+function paint(canvas, options, data, now) {
+  const [w, h] = reference[options.family];
+  const density = 3;
+  canvas.width = w * density;
+  canvas.height = h * density;
+  canvas.style.aspectRatio = w + ' / ' + h;
+  canvas.setAttribute('aria-label', pretty(options.layout) + ' illustrative weather preview');
+  const context = canvas.getContext('2d');
+  context.scale(density, density);
+  context.fillStyle = original.background;
+  context.fillRect(0, 0, w, h);
+  for (const item of renderWeather(options, displayModel(data, options, now), w, h, density)) {
+    context.fillStyle = item.color;
+    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
+    if (item.type === 'rect') {
+      context.beginPath();
+      context.roundRect(item.x, item.y, item.w, item.h, Math.min(item.radius, item.w / 2, item.h / 2));
+      context.fill();
+    } else {
+      context.font = item.size + 'px ui-monospace, monospace';
+      context.textAlign = item.align;
+      context.textBaseline = 'top';
+      const shift = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
+      context.fillText(item.text, item.x + shift, item.y + item.size * 0.13, item.w);
+    }
+  }
+}
+
+function update() {
+  const cfg = { location: { mode: value('locationMode'), allowCachedLocation: entry('allowCachedLocation').checked },
+    units: {}, metrics: Array.from({ length: 4 }, (_, i) => value('metric' + i)) };
+  for (const key of Object.keys(unitChoices)) cfg.units[key] = value('unit-' + key);
+  for (const key of ['name', 'timezone', 'latitude', 'longitude']) {
+    const val = value('location-' + key);
+    if (val.trim()) cfg.location[key] = ['latitude', 'longitude'].includes(key) ? Number(val) : val.trim();
+  }
+  for (const [key, { input }] of Object.entries(fields)) {
+    if (previewFields.includes(key) || key.startsWith('unit-') || key.startsWith('location') ||
+        key.startsWith('metric') || key === 'allowCachedLocation') continue;
+    cfg[key] = input.type === 'checkbox' ? input.checked :
+      ranges[key] ? Number(input.value) / 100 : key === 'thermalHours' ? Number(input.value) : input.value;
+  }
+  if (cfg.colorMode !== 'custom' || !cfg.color) delete cfg.color;
+  const options = configure(cfg);
+  const layout = options.layout;
+  const solar = ['solstice', 'horizon'].includes(layout);
+  const obs = layout === 'observatory';
+  const thermal = layout === 'thermal';
+  const show = {
+    color: cfg.colorMode === 'custom', edition: cfg.colorMode === 'custom',
+    forecastMode: layout === 'forecast', thermalHours: thermal, gaugeMode: layout === 'rain-gauge',
+    showScale: thermal, showExtrema: thermal, showTimeLabels: thermal,
+    partialSegments: layout === 'rain-radar', showConditionIcon: layout === 'rain-radar',
+    pureIcon: layout === 'sky', showTemperature: ['sky', 'rain-radar'].includes(layout),
+    showRainProbability: ['atmos', 'forecast'].includes(layout), showFeelsLike: ['atmos', 'observatory'].includes(layout),
+    showLocation: ['atmos','atmos-mini','forecast','observatory'].includes(layout),
+    showHighLow: ['atmos','atmos-mini','forecast','observatory'].includes(layout),
+    showCondition: ['atmos','atmos-mini','forecast','observatory','sky'].includes(layout),
+    showSunrise: solar || layout === 'atmos', showSunset: solar || layout === 'atmos', showCountdown: solar, showDaylightDuration: solar,
+    daylight: solar, 'location-latitude': cfg.location.mode === 'coordinates',
+    'location-longitude': cfg.location.mode === 'coordinates', allowCachedLocation: cfg.location.mode === 'device',
+  };
+  for (let i = 0; i < 4; i++) show['metric' + i] = obs;
+  for (const [key, visible] of Object.entries(show)) fields[key].label.hidden = !visible;
+  for (const [key, { caption, title }] of Object.entries(fields)) {
+    if (ranges[key]) caption.textContent = title + ' · ' + (key === 'temperature'
+      ? (cfg.units.temperature === 'F' ? Math.round(value(key) * 1.8 + 32) : value(key)) + '°' + cfg.units.temperature
+      : value(key) + '%');
+  }
+  const { model, now } = example({ icon: value('condition'), temperature: Number(value('temperature')),
+    rain: Number(value('rain')), daylight: solar ? Number(value('daylight')) : null });
+  preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
+  paint(preview, options, model, now);
+  output.value = JSON.stringify(cfg);
+  status.textContent = '';
+}
+
+function reset() { defaults('atmos', true); update(); }
+form.addEventListener('submit', event => event.preventDefault());
+form.addEventListener('input', event => {
+  if (event.target === entry('layout')) defaults(value('layout'));
+  if (event.target === entry('preset')) {
+    const preset = presets[value('preset')];
+    set('glow', preset.glow * 100);
+    set('brightness', preset.brightness * 100);
+  }
+  if (event.target === entry('edition')) set('color', editions[value('edition')]);
+  if (event.target === entry('colorMode') && value('colorMode') === 'custom') set('color', editions[value('edition')]);
+  update();
+});
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = 'Copied';
+  } catch {
+    output.select();
+    status.textContent = document.execCommand('copy') ? 'Copied' : 'Configuration selected';
+  }
+});
+for (const layout of Object.keys(layouts)) {
+  const figure = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const caption = document.createElement('figcaption');
+  caption.textContent = pretty(layout);
+  const options = configure(layout);
+  const { model, now } = example({ icon: layout === 'sky' ? 'rain' : 'partly' });
+  canvas.style.setProperty('--card-width', options.family === 'medium' ? '100%' : '158px');
+  paint(canvas, options, model, now);
+  figure.append(canvas, caption);
+  document.getElementById('gallery').append(figure);
+}
+reset();
+},
+"weather/config": function (module, require) {
+const { original, editions, presets, reference } = require("clock/config");
+
+const layouts = {
+  atmos: { id: 'TW-M01', family: 'medium' },
+  forecast: { id: 'TW-M02', family: 'medium' },
+  thermal: { id: 'TW-M03', family: 'medium' },
+  'rain-radar': { id: 'TW-M04', family: 'medium', colorMode: 'instrument' },
+  solstice: { id: 'TW-M05', family: 'medium', colorMode: 'instrument' },
+  observatory: { id: 'TW-M06', family: 'medium', showFeelsLike: true },
+  'atmos-mini': { id: 'TW-S01', family: 'small', showCondition: false },
+  sky: { id: 'TW-S02', family: 'small', colorMode: 'adaptive' },
+  'rain-gauge': { id: 'TW-S03', family: 'small', colorMode: 'instrument' },
+  horizon: { id: 'TW-S04', family: 'small', colorMode: 'instrument' },
+};
+const metrics = {
+  precipitationProbability: 'RAIN / 1H', humidity: 'HUMIDITY', windSpeed: 'WIND',
+  uvIndexMax: 'UV MAX', pressure: 'PRESSURE', cloudCover: 'CLOUD COVER',
+  sunrise: 'SUNRISE', sunset: 'SUNSET', windGusts: 'GUSTS', visibility: 'VISIBILITY',
+  precipitationAmount: 'PRECIP / 1H',
+};
+const defaultMetrics = Object.keys(metrics).slice(0, 4);
+const defaultLayouts = { small: 'atmos-mini', medium: 'atmos' };
+const defaultLocation = { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 };
+const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+
+function configure(input, widgetFamily) {
+  let raw = input;
+  if (typeof input === 'string') {
+    const text = input.trim();
+    if (own(layouts, text)) raw = { layout: text };
+    else {
+      try { raw = JSON.parse(text); } catch { raw = {}; }
+    }
+  }
+  const value = record(raw);
+  const family = own(defaultLayouts, widgetFamily) ? widgetFamily :
+    (own(layouts, value.layout) ? layouts[value.layout].family : 'medium');
+  const layout = own(layouts, value.layout) && layouts[value.layout].family === family
+    ? value.layout : defaultLayouts[family];
+  const local = layouts[layout];
+  const solarLayout = ['solstice', 'horizon'].includes(layout);
+  const location = record(value.location);
+  const units = record(value.units);
+  const preset = own(presets, value.preset) ? value.preset : 'soft-glow';
+  const edition = own(editions, value.edition) ? value.edition : 'white';
+  const pick = (v, list, fallback) => list.includes(v) ? v : fallback;
+  const number = (v, fallback, min, max) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
+  const text = (v, max = 80) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+  const pickedMetrics = Array.isArray(value.metrics) ? Array.from(new Set(value.metrics.filter(key =>
+    typeof key === 'string' && own(metrics, key)))).slice(0, 4) : [];
+  return {
+    layout, family, preset, edition,
+    color: typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : editions[edition],
+    colorMode: pick(value.colorMode, ['monochrome', 'custom', 'adaptive', 'instrument'],
+      own(editions, value.edition) && edition !== 'white' ? 'custom' : local.colorMode || 'monochrome'),
+    glow: number(value.glow, presets[preset].glow, 0, 1),
+    brightness: number(value.brightness, presets[preset].brightness, 0.2, 1),
+    roundness: number(value.roundness, original.roundness, 0, 0.5),
+    automaticNightMode: flag('automaticNightMode', false),
+    useDayNightVariants: flag('useDayNightVariants', true),
+    showInactivePixels: flag('showInactivePixels', true),
+    showLocation: flag('showLocation', true), showTemperature: flag('showTemperature', layout !== 'rain-radar'),
+    showCondition: flag('showCondition', local.showCondition !== false),
+    showHighLow: flag('showHighLow', true), showFeelsLike: flag('showFeelsLike', local.showFeelsLike === true),
+    showRainProbability: flag('showRainProbability', false), showConditionIcon: flag('showConditionIcon', layout !== 'rain-radar'),
+    showDataAge: flag('showDataAge', false), showScale: flag('showScale', true),
+    showExtrema: flag('showExtrema', true), showTimeLabels: flag('showTimeLabels', true),
+    showSunrise: flag('showSunrise', solarLayout), showSunset: flag('showSunset', solarLayout),
+    showCountdown: flag('showCountdown', true), showDaylightDuration: flag('showDaylightDuration', false),
+    pureIcon: flag('pureIcon', false), partialSegments: flag('partialSegments', false),
+    forecastMode: pick(value.forecastMode, ['hourly', 'daily'], 'hourly'),
+    thermalHours: pick(value.thermalHours, [12, 24], 12),
+    gaugeMode: pick(value.gaugeMode, ['ring', 'matrix'], 'ring'),
+    metrics: pickedMetrics.length ? pickedMetrics.concat(defaultMetrics.filter(key => !pickedMetrics.includes(key))).slice(0, 4) : defaultMetrics,
+    location: {
+      mode: pick(location.mode, ['fixed', 'device', 'coordinates'], 'fixed'),
+      name: text(location.name), latitude: location.latitude, longitude: location.longitude,
+      timezone: text(location.timezone) || 'auto', allowCachedLocation: location.allowCachedLocation !== false,
+    },
+    units: {
+      temperature: pick(units.temperature, ['C', 'F'], 'C'),
+      windSpeed: pick(units.windSpeed, ['km/h', 'mph', 'm/s'], 'km/h'),
+      precipitation: pick(units.precipitation, ['mm', 'in'], 'mm'),
+      pressure: pick(units.pressure, ['hPa', 'inHg'], 'hPa'),
+      visibility: pick(units.visibility, ['km', 'mi'], 'km'),
+      timeFormat: pick(units.timeFormat, ['12h', '24h'], '24h'),
+    },
+  };
+}
+
+module.exports = { configure, layouts, metrics, defaultLocation, original, editions, presets, reference };
+},
+"clock/config": function (module, require) {
+const original = Object.freeze({
+  background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
+  secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
+  gap: 0.24, roundness: 0.15, segments: 60,
+});
+
+const editions = {
+  white: original.white, lavender: '#C7B5FF', 'ice-blue': '#BEDCFF',
+  phosphor: '#74FF98', amber: '#FFB45E', crimson: '#FF7373',
+};
+const presets = {
+  classic: { glow: 0, brightness: 1 },
+  'soft-glow': { glow: 0.45, brightness: 1 },
+  neon: { glow: 0.85, brightness: 1 },
+  night: { glow: 0.15, brightness: 0.45 },
+};
+const layouts = {
+  signature: { id: 'TC-M01', family: 'medium' },
+  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
+  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
+  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
+  stack: { id: 'TC-S01', family: 'small' },
+  compact: { id: 'TC-S02', family: 'small', showDate: true },
+  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
+  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
+};
+const defaultLayout = { small: 'stack', medium: 'signature' };
+const reference = { small: [158, 158], medium: [338, 158] };
+const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+function readParameter(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  const text = value.trim();
+  if (owns(layouts, text)) return { layout: text };
+  try {
+    const result = JSON.parse(text);
+    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+  } catch {
+    return {};
+  }
+}
+
+function configure(input, widgetFamily) {
+  const value = readParameter(input);
+  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
+    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
+  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
+    ? value.layout : defaultLayout[family];
+  const defaults = layouts[layout];
+  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
+  const illumination = presets[preset];
+  const number = (key, fallback, min, max) => Number.isFinite(value[key])
+    ? Math.max(min, Math.min(max, value[key])) : fallback;
+  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
+  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
+    ? value[key].trim() : fallback;
+  return {
+    layout, family, preset,
+    edition: owns(editions, value.edition) ? value.edition : 'white',
+    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
+      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
+    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
+    timezone: zone('timezone', 'device'),
+    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
+    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
+    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
+    leadingZero: flag('leadingZero', true),
+    showAMPM: flag('showAMPM', true),
+    showDate: flag('showDate', defaults.showDate || false),
+    showTimezone: flag('showTimezone', defaults.showTimezone || false),
+    showInactivePixels: flag('showInactivePixels', true),
+    showRing: flag('showRing', true),
+    showCenterValue: flag('showCenterValue', true),
+    showModuleLabels: flag('showModuleLabels', true),
+    showOffsets: flag('showOffsets', true),
+    showCityNames: flag('showCityNames', true),
+    showTimeDifference: flag('showTimeDifference', true),
+    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
+    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
+      ? defaults.glow : illumination.glow, 0, 1),
+    brightness: number('brightness', illumination.brightness, 0.2, 1),
+    roundness: number('roundness', original.roundness, 0, 0.5),
+    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
+  };
+}
+
+module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+},
+"weather/icons": function (module, require) {
+const icons = {
+  'sun': '000010000/010010010/001111100/001111100/111111111/001111100/001111100/010010010/000010000'.split('/'),
+  'cloud': '000000000/001110000/010001000/010001110/100000001/100000001/011111110/000000000/000000000'.split('/'),
+  'rain': '001110000/010001000/010001110/100000001/011111110/000000000/001010100/010101000/000000000'.split('/'),
+  'moon': '000111000/001100000/011000000/110000000/110000001/110000011/011001110/001111100/000000000'.split('/'),
+  'partly': '001010000/011100000/111110000/011101100/001010010/010000001/100000001/100000001/011111110'.split('/'),
+  'storm': '001110000/010001000/010001110/100000001/011111110/000110000/001111000/000010000/000100000'.split('/'),
+  'snow': '001110000/010001000/010001110/100000001/011111110/001000100/011101110/001000100/000000000'.split('/'),
+  'fog': '001110000/010001000/010001110/100000001/011111110/000000000/111011111/000000000/111110111'.split('/'),
+  'wind': '000001100/000010010/111100010/000001100/111111110/000000000/111110100/000001010/000000100'.split('/'),
+  'heavy': '001110000/010001000/010001110/100000001/011111110/000000000/010101010/101010100/010101000'.split('/'),
+  'drizzle': '001110000/010001000/010001110/100000001/011111110/000000000/001000100/000000000/000100000'.split('/'),
+  'unknown': '001111100/010000010/000000010/000000100/000011000/000010000/000000000/000010000/000000000'.split('/'),
+  'partly-night': '011100000/110000000/110001000/011011100/001100010/010000001/100000001/100000001/011111110'.split('/'),
+};
+
+module.exports = { icons };
+},
+"weather/model": function (module, require) {
+const { dateKey } = require("weather/provider");
+
+const conditionLabels = {
+  sun: 'CLEAR', cloud: 'OVERCAST', rain: 'RAIN', moon: 'CLEAR NIGHT', partly: 'PARTLY CLOUDY',
+  storm: 'THUNDERSTORM', snow: 'SNOW', fog: 'FOG', wind: 'WIND', heavy: 'HEAVY RAIN',
+  drizzle: 'DRIZZLE', unknown: 'UNKNOWN', 'partly-night': 'PARTLY CLOUDY',
+};
+const valid = Number.isFinite;
+const hour = 3600000;
+const day = 24 * hour;
+const dash = '—';
+const clamp = value => Math.max(0, Math.min(1, value));
+
+function forecastSlots(hourly, now, count, zone = 'UTC') {
+  const localMinute = Number(new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone, hour: 'numeric', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(now)).find(part => part.type === 'minute').value);
+  const first = Math.floor(now / 60000) * 60000 + (60 - localMinute) * 60000;
+  const byTime = new Map(hourly.map(row => [row.time, row]));
+  return Array.from({ length: count }, (_, i) => {
+    const time = first + i * hour;
+    return byTime.get(time) || { time, icon: 'unknown' };
+  });
+}
+
+function solarCycle(today, tomorrow, now) {
+  const rise = today.sunrise;
+  const set = today.sunset;
+  if (!valid(rise) || !valid(set) || set <= rise) return null;
+  const before = now < rise;
+  const after = now >= set;
+  const event = before ? rise : after ? tomorrow?.sunrise : set;
+  return {
+    progress: clamp((now - rise) / (set - rise)),
+    event: valid(event) && event > now ? event : null,
+    target: before || after ? 'SUNRISE' : 'SUNSET',
+    duration: set - rise,
+  };
+}
+
+function scaleFor(values, convert) {
+  const finite = values.filter(point => valid(point.temperature));
+  if (!finite.length) return null;
+  const lowest = finite.reduce((a, b) => b.temperature < a.temperature ? b : a);
+  const highest = finite.reduce((a, b) => b.temperature > a.temperature ? b : a);
+  const lo = Math.floor(convert(lowest.temperature)) - 1;
+  const hi = Math.ceil(convert(highest.temperature)) + 1;
+  return {
+    low: lo, high: hi, lowest, highest,
+    steps: values.map(point => valid(point.temperature) ? Math.round(10 * clamp((convert(point.temperature) - lo) / (hi - lo))) : null),
+  };
+}
+
+function duration(ms) {
+  if (!valid(ms)) return dash;
+  const minutes = Math.max(0, Math.ceil(ms / 60000));
+  return Math.floor(minutes / 60) + 'H ' + String(minutes % 60).padStart(2, '0') + 'M';
+}
+
+function displayModel(data, options, now) {
+  const current = data.current || {};
+  const zone = data.location?.timezone || 'UTC';
+  const todayKey = dateKey(now, zone);
+  const byDay = new Map((data.daily || []).map(row => [row.date, row]));
+  const today = byDay.get(todayKey) || {};
+  const nextDayKey = i => new Date(Date.parse(todayKey + 'T00:00:00Z') + i * day).toISOString().slice(0, 10);
+  const daily = Array.from({ length: 5 }, (_, i) => {
+    const date = nextDayKey(i + 1);
+    return byDay.get(date) || { date, icon: 'unknown' };
+  });
+  const hours = forecastSlots(data.hourly || [], now, options.layout === 'thermal' ? options.thermalHours : 6, zone);
+  const next = hours[0];
+  const solar = solarCycle(today, daily[0], now);
+  const convert = value => options.units.temperature === 'F' ? value * 9 / 5 + 32 : value;
+  const number = value => valid(value) ? String(Math.round(value)) : dash;
+  const temperature = value => valid(value) ? number(convert(value)) : dash;
+  const tempLabel = value => valid(value) ? temperature(value) + '°' : dash;
+  const percent = value => valid(value) ? number(value) + '%' : dash;
+  const time = value => valid(value) ? new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: options.units.timeFormat === '12h' ? 'h12' : 'h23',
+  }).format(value).toUpperCase() : dash;
+  const weekday = date => new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short', timeZone: 'UTC',
+  }).format(new Date(date + 'T00:00:00Z')).toUpperCase();
+  const icon = id => options.useDayNightVariants ? id || 'unknown' :
+    id === 'moon' ? 'sun' : id === 'partly-night' ? 'partly' : id || 'unknown';
+  const currentIcon = icon(current.icon);
+  const range = valid(current.temperature) && valid(today.low) && valid(today.high) && today.high >= today.low
+    ? today.high === today.low ? 0.5 : clamp((current.temperature - today.low) / (today.high - today.low)) : null;
+  const compass = valid(current.windDirection) ? ['N','NE','E','SE','S','SW','W','NW'][
+    Math.round(((current.windDirection % 360 + 360) % 360) / 45) % 8] : '';
+  const unitValue = (value, unit, factor, decimals = 0) => valid(value)
+    ? (value * factor).toFixed(decimals) + ' ' + unit : dash;
+  const wind = value => unitValue(value, options.units.windSpeed,
+    { 'km/h': 1, mph: 0.621371, 'm/s': 1 / 3.6 }[options.units.windSpeed]);
+  const metricValues = {
+    precipitationProbability: percent(next.precipitationProbability), humidity: percent(current.humidity),
+    windSpeed: wind(current.windSpeed) + (valid(current.windSpeed) && compass ? ' ' + compass : ''),
+    windGusts: wind(current.windGusts), uvIndexMax: number(today.uvIndexMax),
+    pressure: options.units.pressure === 'inHg' ? unitValue(current.pressure, 'inHg', 0.02953, 2) : unitValue(current.pressure, 'hPa', 1),
+    visibility: options.units.visibility === 'mi' ? unitValue(current.visibility, 'mi', 0.000621371, 1) : unitValue(current.visibility, 'km', 0.001, 1),
+    cloudCover: percent(current.cloudCover), sunrise: time(today.sunrise), sunset: time(today.sunset),
+    precipitationAmount: options.units.precipitation === 'in' ? unitValue(next.precipitationAmount, 'in', 1 / 25.4, 2) : unitValue(next.precipitationAmount, 'mm', 1, 1),
+  };
+  const solarNeedsData = !solar || (options.showCountdown && solar.event === null);
+  const missingForecast = options.forecastMode === 'daily'
+    ? daily.some(row => !valid(row.high) || !valid(row.low) || row.icon === 'unknown')
+    : hours.some(row => !valid(row.temperature) || row.icon === 'unknown');
+  const missingCurrent = (options.showTemperature && !valid(current.temperature)) ||
+    ((options.showCondition || options.showConditionIcon) && currentIcon === 'unknown');
+  const missingRange = options.showHighLow && (!valid(today.high) || !valid(today.low));
+  const missingOptional = (options.showRainProbability && !valid(next.precipitationProbability)) ||
+    (options.showFeelsLike && !valid(current.feelsLike));
+  const partial = {
+    atmos: missingCurrent || missingRange || missingOptional ||
+      (options.showSunrise && !valid(today.sunrise)) || (options.showSunset && !valid(today.sunset)),
+    'atmos-mini': missingCurrent || missingRange,
+    sky: options.pureIcon ? currentIcon === 'unknown' : missingCurrent,
+    forecast: missingCurrent || missingRange || missingForecast || missingOptional,
+    thermal: !valid(current.temperature) || hours.some(row => !valid(row.temperature)),
+    'rain-radar': hours.some(row => !valid(row.precipitationProbability)) ||
+      (options.showConditionIcon && currentIcon === 'unknown') ||
+      (options.showTemperature && !valid(current.temperature)),
+    'rain-gauge': !valid(next.precipitationProbability),
+    solstice: solarNeedsData, horizon: solarNeedsData,
+    observatory: missingCurrent || missingRange || missingOptional || options.metrics.some(key => metricValues[key] === dash),
+  }[options.layout];
+  const age = valid(data.fetchedAt) ? Math.max(0, Math.floor((now - data.fetchedAt) / 60000)) : null;
+  const status = [];
+  if (data.state === 'location') status.push('LOCATION REQUIRED');
+  else if (data.state === 'unavailable') status.push('DATA UNAVAILABLE');
+  else {
+    if (data.state === 'stale' || data.cachedLocation) status.push('CACHED' + (age !== null ? ' / ' + age + 'M AGO' : ''));
+    if (data.cachedLocation) status.push('SAVED LOCATION');
+    if (data.invalidTimezone) status.push('TIMEZONE AUTO');
+    if (partial) status.push('PARTIAL DATA');
+    if (options.showDataAge && data.state !== 'stale' && age !== null) {
+      status.push(valid(current.time) ? 'MODEL ' + time(current.time) : (data.cached ? 'CACHE ' : 'FETCH ') + age + 'M AGO');
+    }
+  }
+
+  return {
+    current, currentIcon, today, next, hours, daily, solar, status, range, compass, illustrative: data.illustrative === true,
+    location: data.location?.name || 'WEATHER', temperature, tempLabel, time, weekday, percent,
+    metrics: metricValues, icon, chart: scaleFor(hours, convert),
+    themeNight: options.automaticNightMode && current.isDay === false,
+    countdown: solar && valid(solar.event) ? duration(solar.event - now) : dash,
+    daylight: solar ? duration(solar.duration) : dash,
+  };
+}
+
+module.exports = { conditionLabels, forecastSlots, solarCycle, scaleFor, displayModel };
+},
+"weather/provider": function (module, require) {
+const { defaultLocation } = require("weather/config");
+
+const minute = 60000;
+const fresh = 30 * minute;
+const maxAge = 6 * 60 * minute;
+const isNumber = Number.isFinite;
+const field = value => isNumber(value) ? value : null;
+const probability = value => isNumber(value) && value >= 0 && value <= 100 ? Math.round(value) : null;
+const epoch = value => isNumber(value) && value > 0 ? value * 1000 : null;
+
+function timezone(value) {
+  if (typeof value !== 'string') return null;
+  try { return new Intl.DateTimeFormat('en-GB', { timeZone: value }).resolvedOptions().timeZone; }
+  catch { return null; }
+}
+
+function dateKey(instant, zone) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(instant);
+  const fields = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return fields.year + '-' + fields.month + '-' + fields.day;
+}
+
+function condition(code, day = true) {
+  if (code === 0 || code === 1) return day ? 'sun' : 'moon';
+  if (code === 2) return day ? 'partly' : 'partly-night';
+  if (code === 3) return 'cloud';
+  if ([45, 48].includes(code)) return 'fog';
+  if ([51, 53, 55, 56, 57].includes(code)) return 'drizzle';
+  if ([61, 63, 66, 80, 81].includes(code)) return 'rain';
+  if ([65, 67, 82].includes(code)) return 'heavy';
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return 'snow';
+  if ([95, 96, 99].includes(code)) return 'storm';
+  return 'unknown';
+}
+
+function coords(value) {
+  return Boolean(value && isNumber(value.latitude) && Math.abs(value.latitude) <= 90 &&
+    isNumber(value.longitude) && Math.abs(value.longitude) <= 180);
+}
+
+function query(base, args) {
+  return base + '?' + Object.entries(args).map(([key, value]) => key + '=' + encodeURIComponent(value)).join('&');
+}
+
+function forecastURL(location) {
+  return query('https://api.open-meteo.com/v1/forecast', {
+    latitude: location.latitude, longitude: location.longitude, timezone: location.timezone || 'auto',
+    timeformat: 'unixtime', forecast_days: 7,
+    temperature_unit: 'celsius', wind_speed_unit: 'kmh', precipitation_unit: 'mm',
+    current: 'temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure',
+    hourly: 'temperature_2m,weather_code,is_day,precipitation_probability,precipitation,visibility',
+    daily: 'temperature_2m_max,temperature_2m_min,weather_code,sunrise,sunset,uv_index_max,daylight_duration',
+  });
+}
+
+function normalize(raw, location, now) {
+  const zone = raw && timezone(raw.timezone);
+  if (!zone || raw.error) throw new Error('Invalid forecast response');
+  const c = raw.current || {};
+  const h = raw.hourly || {};
+  const d = raw.daily || {};
+  const at = (block, key, i) => block[key] && block[key][i];
+  const rows = (block, fn) => Array.isArray(block.time)
+    ? Array.from(new Map(block.time.map((time, i) => [epoch(time), i]).filter(([time]) => time !== null)))
+      .sort(([a], [b]) => a - b).map(([time, i]) => fn(time, i)) : [];
+  const hourly = rows(h, (time, i) => ({
+    time, temperature: field(at(h, 'temperature_2m', i)),
+    icon: condition(at(h, 'weather_code', i), at(h, 'is_day', i) !== 0),
+    precipitationProbability: probability(at(h, 'precipitation_probability', i)),
+    precipitationAmount: field(at(h, 'precipitation', i)),
+    visibility: field(at(h, 'visibility', i)),
+  }));
+  const daily = rows(d, (time, i) => {
+    const sunrise = epoch(at(d, 'sunrise', i));
+    const sunset = epoch(at(d, 'sunset', i));
+    return {
+      time, date: dateKey(time, zone),
+      high: field(at(d, 'temperature_2m_max', i)), low: field(at(d, 'temperature_2m_min', i)),
+      icon: condition(at(d, 'weather_code', i)), sunrise, sunset,
+      uvIndexMax: field(at(d, 'uv_index_max', i)), daylightDuration: field(at(d, 'daylight_duration', i)),
+    };
+  });
+  const current = {
+    time: epoch(c.time), temperature: field(c.temperature_2m), feelsLike: field(c.apparent_temperature),
+    icon: condition(c.weather_code, c.is_day !== 0), isDay: c.is_day === 0 ? false : c.is_day === 1 ? true : null,
+    humidity: probability(c.relative_humidity_2m), cloudCover: probability(c.cloud_cover),
+    windSpeed: field(c.wind_speed_10m), windDirection: field(c.wind_direction_10m),
+    windGusts: field(c.wind_gusts_10m), pressure: field(c.surface_pressure),
+    visibility: hourly.filter(row => row.time <= (epoch(c.time) || now)).slice(-1)[0]?.visibility ?? null,
+  };
+  const useful = current.temperature !== null || current.icon !== 'unknown' ||
+    [current.humidity, current.windSpeed, current.feelsLike, current.pressure].some(isNumber) ||
+    hourly.some(row => isNumber(row.temperature) || isNumber(row.precipitationProbability)) ||
+    daily.some(row => isNumber(row.high) || isNumber(row.sunrise));
+  if (!useful) throw new Error('No usable weather values');
+  return { location: { name: location.name, timezone: zone }, current, hourly, daily, fetchedAt: now };
+}
+
+async function resolveLocation(options, io, now) {
+  const requested = options.location;
+  let point;
+  let cachedLocation = false;
+  if (requested.mode === 'device') {
+    try {
+      const value = await io.location();
+      if (!coords(value)) throw new Error('Invalid device coordinates');
+      point = { latitude: Math.round(value.latitude * 100) / 100, longitude: Math.round(value.longitude * 100) / 100 };
+      if (requested.allowCachedLocation) io.write('device-location', { ...point, fetchedAt: now });
+    } catch {
+      const saved = requested.allowCachedLocation ? io.read('device-location') : null;
+      if (!coords(saved) || !isNumber(saved.fetchedAt) || now - saved.fetchedAt < 0 ||
+          now - saved.fetchedAt > maxAge) return null;
+      point = saved;
+      cachedLocation = true;
+    }
+    point = { ...point, name: requested.name || 'CURRENT LOCATION' };
+  } else if (requested.mode === 'coordinates' || requested.latitude != null || requested.longitude != null) {
+    if (!coords(requested)) return null;
+    point = { latitude: requested.latitude, longitude: requested.longitude, name: requested.name || 'FIXED LOCATION' };
+  } else if (!requested.name || /^bengaluru$/i.test(requested.name)) {
+    point = defaultLocation;
+  } else {
+    const key = 'city-' + requested.name.toLowerCase();
+    point = io.read(key);
+    if (!coords(point)) {
+      const result = await io.request(query('https://geocoding-api.open-meteo.com/v1/search', {
+        name: requested.name, count: 1, language: 'en', format: 'json',
+      }));
+      const match = result?.results?.[0];
+      if (!coords(match)) return null;
+      point = { latitude: match.latitude, longitude: match.longitude, name: match.name || requested.name };
+      io.write(key, point);
+    }
+  }
+  return { ...point, cachedLocation, timezone: timezone(requested.timezone),
+    invalidTimezone: requested.timezone !== 'auto' && !timezone(requested.timezone) };
+}
+
+async function getWeather(options, io, now) {
+  let location;
+  try { location = await resolveLocation(options, io, now); }
+  catch { return { state: 'unavailable' }; }
+  if (!location) return { state: 'location' };
+  const key = ['forecast-v1', location.latitude, location.longitude, location.timezone || 'auto'].join('/');
+  const flags = { cachedLocation: location.cachedLocation, invalidTimezone: location.invalidTimezone };
+  const cached = io.read(key);
+  const age = cached && isNumber(cached.fetchedAt) ? now - cached.fetchedAt : Infinity;
+  const usable = cached && age >= 0 && age <= maxAge && cached.current &&
+    Array.isArray(cached.hourly) && Array.isArray(cached.daily) && timezone(cached.location?.timezone);
+  const withName = model => ({ ...model, location: { ...model.location, name: location.name } });
+  if (usable && age < fresh) return { ...withName(cached), ...flags, state: 'fresh', cached: true };
+  try {
+    const result = normalize(await io.request(forecastURL(location)), location, io.now ? io.now() : now);
+    io.write(key, result);
+    return { ...result, ...flags, state: 'fresh' };
+  } catch {
+    return usable ? { ...withName(cached), ...flags, state: 'stale', cached: true } :
+      { ...flags, state: 'unavailable' };
+  }
+}
+
+module.exports = { condition, coords, dateKey, forecastURL, normalize, getWeather, timezone };
+},
+"weather/face": function (module, require) {
+const { drawing } = require("clock/drawing");
+const { glyphs } = require("clock/font");
+const { icons } = require("weather/icons");
+const { original, editions, metrics } = require("weather/config");
+const { conditionLabels } = require("weather/model");
+
+const weatherGlyphs = {
+  ...glyphs,
+  '-': ['000', '000', '000', '111', '000', '000', '000'],
+  '—': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
+  '°': ['111', '101', '111'],
+  '%': ['11001', '11010', '00100', '01000', '10110', '00110', '00000'],
+};
+const iconColors = {
+  sun: editions.amber, cloud: original.dim, rain: editions['ice-blue'], moon: editions.lavender,
+  partly: original.white, storm: editions.lavender, snow: original.white, fog: original.dim,
+  wind: editions['ice-blue'], heavy: editions['ice-blue'], drizzle: editions['ice-blue'],
+  unknown: original.secondary, 'partly-night': editions.lavender,
+};
+const valid = Number.isFinite;
+
+function gaugeLevels(probability, count) {
+  const lit = valid(probability) ? Math.max(0, Math.min(count, Math.round(probability * count / 100))) : 0;
+  return Array.from({ length: count }, (_, index) => index < lit ? 1 : 0);
+}
+
+function renderWeather(options, m, width, height, density = 2) {
+  const base = options.colorMode === 'custom' ? options.color : original.white;
+  const accents = ['instrument', 'adaptive'].includes(options.colorMode);
+  const rain = accents ? editions['ice-blue'] : base;
+  const solar = accents ? editions.amber : base;
+  const settings = m.themeNight ? { ...options, glow: 0.15, brightness: Math.min(options.brightness, 0.45) } : options;
+  const hasStatus = m.status.length > 0;
+  // Reserve a footer for mandatory messages before drawing the face.
+  const canvasHeight = hasStatus ? height * (141 / 158) : height;
+  const draw = drawing({ ...settings, color: base }, width, canvasHeight, density);
+  const { label, led, rule, physicalPixel } = draw;
+  const pill = (x, y, w, h, level, color = base) => led(x, y, w, h, level, 0, color, settings.glow * 0.32);
+  const pixel = (x, y, d, on, color = base) => led(x, y, d, d, on, settings.roundness * d, color);
+  const light = (text, x, y, w, size = 11, align = 'left') => label(text, x, y, w, size, align, base);
+  const city = m.location.toUpperCase();
+  const condition = conditionLabels[m.currentIcon];
+  const highLow = 'H ' + m.tempLabel(m.today.high) + ' / L ' + m.tempLabel(m.today.low);
+  const unit = options.units.temperature;
+
+  function bitmap(rows, x, y, d, color) {
+    rows.forEach((line, r) => Array.from(line).forEach((cell, c) =>
+      pixel(x + c * d * 1.24, y + r * d * 1.24, d, Number(cell), color)));
+  }
+
+  function numeral(value, x, y, w, h, preferred, align = 'center') {
+    const chars = Array.from(value);
+    const ratios = chars.map(char => char === '°' ? 0.58 : char === '%' ? 0.42 : 1);
+    const units = chars.map((char, i) => ((weatherGlyphs[char][0].length - 1) * 1.24 + 1) * ratios[i]);
+    const full = units.reduce((a, b) => a + b, 0) + (units.length - 1) * 1.12;
+    const d = Math.min(preferred, w / full, h / 8.44);
+    let left = x + (align === 'center' ? (w - full * d) / 2 : 0);
+    const top = y + (h - d * 8.44) / 2;
+    chars.forEach((char, index) => {
+      const dot = d * ratios[index];
+      const offset = char === '%' ? (8.44 * d - 8.44 * dot) * 0.82 : 0;
+      bitmap(weatherGlyphs[char], left, top + offset, dot, base);
+      left += (units[index] + 1.12) * d;
+    });
+  }
+
+  function icon(code, x, y, footprint) {
+    const selected = icons[code] ? code : 'unknown';
+    bitmap(icons[selected], x, y, footprint / 10.92,
+      options.colorMode === 'adaptive' ? iconColors[selected] : base);
+  }
+
+  function temperature(x, y, w, h, d, withUnit = false) {
+    numeral(m.temperature(m.current.temperature) + '°', x, y, w - (withUnit ? 10 : 0), h, d);
+    if (withUnit) label(unit, x + w - 10, y + h * 0.54, 10, 10);
+  }
+
+  function range(x, y, w) {
+    if (m.range === null) return;
+    for (let i = 0; i < 17; i++) pill(x + i * w / 17, y, w / 17 - 1, 2,
+      i === Math.round(m.range * 16) ? 1 : 0, base);
+  }
+
+  function precipitation(x, y, w, h, d) {
+    numeral((valid(m.next.precipitationProbability) ? String(m.next.precipitationProbability) : '—') + '%', x, y, w, h, d);
+  }
+
+  function solarArc(x, y, w, h, count, dot, marker) {
+    const p = m.solar?.progress ?? 0;
+    const heightAt = fraction => y - h * Math.sin(Math.PI * fraction);
+    for (let i = 0; i < count; i++) {
+      const f = i / (count - 1);
+      pixel(x + w * f - dot / 2, heightAt(f) - dot / 2, dot, m.solar && f <= p ? 1 : 0);
+    }
+    if (m.solar) {
+      const span = marker * 10.92;
+      const mx = x + w * p - span / 2;
+      const my = heightAt(p) - span / 2;
+      draw.rectangle(mx - 1, my - 1, span + 2, span + 2, original.background);
+      // Marker commands are drawn over the arc and its clear backing.
+      icons.sun.forEach((row, r) => Array.from(row).forEach((cell, c) => {
+        if (cell === '1') draw.rectangle(mx + c * marker * 1.24, my + r * marker * 1.24,
+          marker, marker, solar, settings.brightness, settings.roundness * marker);
+      }));
+    }
+  }
+
+  const faces = {
+    atmos() {
+      if (options.showLocation) label(city, 20, 16, 235, 9);
+      label('NOW', 270, 16, 48, 8, 'right');
+      rule(194, 31, physicalPixel, 102);
+      temperature(20, 33, 158, 87, 9.68, true);
+      icon(m.currentIcon, 219, 30, 88.06);
+      const extras = [
+        options.showFeelsLike && 'FEELS ' + m.tempLabel(m.current.feelsLike),
+        options.showRainProbability && 'RAIN ' + m.percent(m.next.precipitationProbability),
+        options.showSunrise && 'RISE ' + m.time(m.today.sunrise),
+        options.showSunset && 'SET ' + m.time(m.today.sunset),
+      ].filter(Boolean);
+      if (options.showHighLow) {
+        label(highLow, 20, 130, 174, 9);
+        if (extras.length) label(extras.join('  /  '), 20, 144, 174, 8);
+      } else if (extras.length) label(extras.join('  /  '), 20, 132, 174, 8);
+      if (options.showCondition) light(condition, 202, 129, 119, 9, 'center');
+    },
+    forecast() {
+      if (options.showLocation) label(city + ' / TODAY', 18, 15, 260, 9);
+      temperature(18, 28, 92, 49, 5.4);
+      icon(m.currentIcon, 128, 26, 47);
+      if (options.showCondition) light(condition, 187, 33, 133, 9, 'right');
+      if (options.showHighLow) label(highLow, 187, 49, 133, 9, 'right');
+      if (options.showRainProbability) label('RAIN ' + m.percent(m.next.precipitationProbability), 185, 62, 135, 8, 'right');
+      rule(18, 83, 302);
+      const daily = options.forecastMode === 'daily';
+      const items = daily ? m.daily : m.hours.slice(0, 6);
+      const step = 302 / items.length;
+      items.forEach((item, i) => {
+        const x = 18 + i * step;
+        label(daily ? m.weekday(item.date) : m.time(item.time), x, 89, step, 8, 'center');
+        icon(m.icon(item.icon), x + (step - 24.68) / 2, 103, 24.68);
+        light(daily ? m.tempLabel(item.high) + '/' + m.tempLabel(item.low) : m.tempLabel(item.temperature),
+          x, 132, step, 10, 'center');
+      });
+    },
+    thermal() {
+      label('TEMPERATURE / NEXT ' + options.thermalHours + 'H', 19, 14, 256, 9);
+      temperature(18, 30, 87, 42, 4.44);
+      const c = m.chart;
+      if (options.showExtrema && c) {
+        light('PEAK ' + m.tempLabel(c.highest.temperature) + ' / ' + m.time(c.highest.time), 130, 31, 189, 10, 'right');
+        label('LOW ' + m.tempLabel(c.lowest.temperature) + ' / ' + m.time(c.lowest.time), 130, 47, 189, 9, 'right');
+      }
+      const step = 274 / m.hours.length;
+      m.hours.forEach((row, i) => {
+        const x = 42 + i * step;
+        const n = c ? c.steps[i] : null;
+        if (n === null) label('—', x, 109, step, 8, 'center');
+        else for (let j = 0; j < 10; j++) pill(x + 1.2, 127 - j * 4.9, step - 2.4, 3.8, j < n ? 1 : 0);
+        if (options.showTimeLabels && i % (options.thermalHours === 12 ? 3 : 6) === 0) {
+          label(m.time(row.time), x - 8, 140, 45, 8, 'left');
+        }
+      });
+      if (options.showScale && c) [c.high, Math.round((c.high + c.low) / 2), c.low].forEach((v, i) =>
+        label(v + '°', 18, 76 + i * 25, 23, 8));
+    },
+    'rain-radar'() {
+      label('PRECIPITATION / 6H', 18, 16, 257, 9);
+      precipitation(18, 34, 137, 70, 7.5);
+      label('RAIN CHANCE', 19, 112, 135, 9);
+      label('NEXT HOUR', 19, 129, 135, 8);
+      if (options.showConditionIcon) icon(m.currentIcon, 130, 108, 23);
+      if (options.showTemperature) light(m.tempLabel(m.current.temperature), 106, 134, 49, 8, 'right');
+      rule(170, 29, physicalPixel, 106);
+      label('100%', 184, 21, 56, 8);
+      m.hours.slice(0, 6).forEach((row, i) => {
+        const p = row.precipitationProbability;
+        if (valid(p)) {
+          const count = options.partialSegments ? p / 10 : Math.round(p / 10);
+          for (let j = 0; j < 10; j++) pill(188 + i * 22, 105 - j * 6.7, 15, 5.4, Math.max(0, Math.min(1, count - j)), rain);
+        } else label('—', 186 + i * 22, 96, 20, 9, 'center');
+        const time = m.time(row.time);
+        const compactTime = /:00/.test(time) ? time.replace(':00', '').replace(/\s+/g, '') : time;
+        label(compactTime, 184 + i * 22, 116, 22, 7, 'center');
+      });
+      label('HOURLY RAIN %', 184, 136, 133, 8, 'center');
+    },
+    solstice() {
+      label('SOLAR CYCLE / TODAY', 18, 13, 302, 9, 'center');
+      solarArc(25, 110, 288, 66, 49, 3.6, 2.02);
+      if (options.showCountdown) {
+        light(m.countdown, 89, 68, 160, 20, 'center');
+        label(m.solar ? 'UNTIL ' + m.solar.target : 'SOLAR TIMES UNAVAILABLE', 81, 96, 176, 8, 'center');
+      }
+      rule(18, 114, 302);
+      if (options.showSunrise) {
+        label('SUNRISE', 18, 120, 94, 8);
+        light(m.time(m.today.sunrise), 18, 132, 98, 13);
+      }
+      if (options.showSunset) {
+        label('SUNSET', 220, 120, 100, 8, 'right');
+        light(m.time(m.today.sunset), 220, 132, 100, 13, 'right');
+      }
+      if (options.showDaylightDuration) label(m.daylight + ' DAYLIGHT', 116, 133, 105, 8, 'center');
+    },
+    observatory() {
+      label(options.showLocation ? city + ' / WEATHER STATION' : 'WEATHER STATION', 18, 13, 302, 9);
+      temperature(18, 25, 106, 62, 6.29);
+      icon(m.currentIcon, 135, 32, 42.27);
+      rule(191, 25, physicalPixel, 62);
+      if (options.showFeelsLike) light('FEELS LIKE  ' + m.tempLabel(m.current.feelsLike), 202, 29, 117, 9);
+      if (options.showHighLow) label(highLow, 202, 50, 117, 9);
+      if (options.showCondition) light(condition, 202, 70, 117, 9);
+      rule(18, 98, 302);
+      options.metrics.forEach((key, i) => {
+        const x = 18 + i * 77;
+        label(metrics[key], x, 107, 72, 8);
+        const compass = key === 'windSpeed' && m.compass;
+        light(m.metrics[key], x, 124, compass ? 55 : 72, 13);
+        if (compass) {
+          const direction = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'].indexOf(m.compass);
+          for (let i = 0; i < 8; i++) {
+            const angle = i * Math.PI / 4 - Math.PI / 2;
+            pixel(x + 64 + 5 * Math.cos(angle), 128 + 5 * Math.sin(angle), 1.7, i === direction ? 1 : 0);
+          }
+        }
+        const amount = key === 'humidity' ? m.current.humidity : key === 'cloudCover' ? m.current.cloudCover :
+          key === 'precipitationProbability' ? m.next.precipitationProbability : null;
+        if (valid(amount)) for (let j = 0; j < 10; j++) {
+          pill(x + j * 5.5, 141, 4, 1.4, j < Math.round(amount / 10) ? 1 : 0, rain);
+        }
+      });
+      if (options.showHighLow) range(202, 85, 92);
+    },
+    'atmos-mini'() {
+      if (options.showLocation) label(city, 14, 12, 130, 9, 'center');
+      const noFooter = !options.showHighLow && !options.showCondition;
+      const iconSize = noFooter ? 57 : 51.08;
+      icon(m.currentIcon, (158 - iconSize) / 2, options.showLocation ? 27 : 20, iconSize);
+      temperature(19, 83, 120, noFooter ? 53 : 42, noFooter ? 5.6 : 4.68);
+      if (!noFooter) label([options.showHighLow ? highLow : '', options.showCondition ? condition : '']
+        .filter(Boolean).join(' / '), 10, 134, 138, 9, 'center');
+    },
+    sky() {
+      const pure = options.pureIcon || (!options.showCondition && !options.showTemperature);
+      const size = pure ? 114 : 98.63;
+      icon(m.currentIcon, (158 - size) / 2, pure ? 22 : 20, size);
+      if (!pure && options.showCondition) label(condition, 14, 132, 87, 9);
+      if (!pure && options.showTemperature) light(m.tempLabel(m.current.temperature) + (valid(m.current.temperature) ? unit : ''),
+        94, 130, 50, 12, 'right');
+    },
+    'rain-gauge'() {
+      const p = m.next.precipitationProbability;
+      if (options.gaugeMode === 'matrix') {
+        gaugeLevels(p, 100).forEach((level, i) => pixel(23 + (i % 10) * 6, 19 + Math.floor(i / 10) * 6, 4.5, level, rain));
+        precipitation(90, 27, 59, 46, 3.87);
+        label('RAIN', 19, 102, 120, 9, 'center');
+      } else {
+        gaugeLevels(p, 40).forEach((level, i) => {
+          const angle = -Math.PI / 2 + i * 2 * Math.PI / 40;
+          pixel(79 + 56 * Math.cos(angle) - 2.5, 74.5 + 56 * Math.sin(angle) - 2.5, 5, level, rain);
+        });
+        precipitation(27, 49, 104, 43, 3.87);
+        label('RAIN', 39, 95, 80, 9, 'center');
+      }
+      label('NEXT HOUR', 14, 136, 130, 8, 'center');
+    },
+    horizon() {
+      label('DAYLIGHT', 14, 13, 130, 9, 'center');
+      solarArc(18, 90, 122, 47, 31, 3, 1.7);
+      rule(14, 94, 130);
+      if (options.showSunrise) {
+        label('RISE', 14, 102, 55, 8);
+        light(m.time(m.today.sunrise), 14, 112, 61, 12);
+      }
+      if (options.showSunset) {
+        label('SET', 89, 102, 55, 8, 'right');
+        light(m.time(m.today.sunset), 83, 112, 61, 12, 'right');
+      }
+      if (options.showCountdown || options.showDaylightDuration) {
+        const event = m.solar?.target === 'SUNSET' ? ' LEFT' : ' TO RISE';
+        light(options.showCountdown ? (m.solar?.event ? m.countdown + event : 'SOLAR EVENT UNAVAILABLE') :
+          m.daylight + ' DAYLIGHT', 10, 135, 138, 9, 'center');
+      }
+      if (options.showCountdown && options.showDaylightDuration) {
+        label(m.daylight + ' DAYLIGHT', 45, 28, 68, 7, 'center');
+      }
+    },
+  };
+
+  faces[options.layout]();
+  const footer = drawing({ ...settings, color: base }, width, height, density);
+  const right = options.family === 'small' ? 144 : 320;
+  if (hasStatus) footer.label(m.status.join(' / '), 9, 145, right - 36, 8, 'left', original.dim);
+  footer.label(m.illustrative ? 'SAMPLE' : 'OPEN-METEO', right - 42, 149, 49, 5.8, 'right', original.secondary);
+  return [...draw.commands(), ...footer.commands()];
+}
+
+module.exports = { renderWeather, gaugeLevels };
+},
+"clock/drawing": function (module, require) {
+const { original, reference } = require("clock/config");
+
+function drawing(options, width, height, density) {
+  const [refWidth, refHeight] = reference[options.family];
+  const scale = Math.min(width / refWidth, height / refHeight);
+  const originX = (width - refWidth * scale) / 2;
+  const originY = (height - refHeight * scale) / 2;
+  const halos = [];
+  const cores = [];
+  const inactive = [];
+  const overlays = [];
+  const snap = value => Math.round(value * density) / density;
+  const physicalPixel = 1 / (density * scale);
+
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+    const left = snap(originX + x * scale);
+    const top = snap(originY + y * scale);
+    layer.push({
+      type: 'rect', x: left, y: top,
+      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
+      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
+      color, alpha, radius: radius * scale,
+    });
+  }
+
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (intensity === 0) {
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
+      return;
+    }
+    const brightness = intensity * options.brightness;
+    if (glow > 0) {
+      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
+        const spread = Math.min(w, h) * expansion;
+        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
+          color, glow * brightness * opacity, radius + spread);
+      }
+    }
+    shape(cores, x, y, w, h, color, brightness, radius);
+  }
+
+  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color,
+    });
+  }
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, original.divider);
+  }
+
+  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
+  const rectangle = (...args) => shape(overlays, ...args);
+  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
+}
+
+module.exports = { drawing };
+},
+"clock/font": function (module, require) {
+const glyphs = {
+  '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
+  '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
+  '2': '01110/10001/00001/00010/00100/01000/11111'.split('/'),
+  '3': '11110/00001/00001/01110/00001/00001/11110'.split('/'),
+  '4': '00010/00110/01010/10010/11111/00010/00010'.split('/'),
+  '5': '11111/10000/11110/00001/00001/10001/01110'.split('/'),
+  '6': '01110/10000/10000/11110/10001/10001/01110'.split('/'),
+  '7': '11111/00001/00010/00100/01000/01000/01000'.split('/'),
+  '8': '01110/10001/10001/01110/10001/10001/01110'.split('/'),
+  '9': '01110/10001/10001/01111/00001/00001/01110'.split('/'),
+  'P': '11110/10001/10001/11110/10000/10000/10000'.split('/'),
+  'A': '01110/10001/10001/11111/10001/10001/10001'.split('/'),
+  'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
+};
+
+module.exports = { glyphs };
+},
+"weather/sample": function (module, require) {
+const base = Date.parse('2026-11-29T13:45:00+05:30');
+const first = Date.parse('2026-11-29T14:00:00+05:30');
+const hour = 3600000;
+
+function example({ icon = 'partly', temperature = 24, rain = 70, daylight = null } = {}) {
+  const sunrise = Date.parse('2026-11-29T06:25:00+05:30');
+  const sunset = Date.parse('2026-11-29T17:52:00+05:30');
+  const now = daylight === null ? base : sunrise + (sunset - sunrise) * daylight / 100;
+  const localHour = Math.floor((now + 5.5 * hour) / hour) * hour - 5.5 * hour + hour;
+  const hourly = Array.from({ length: 26 }, (_, i) => ({
+    time: (daylight === null ? first : localHour) + hour * i,
+    temperature: temperature + ([1, 3, 0, -1, -2, -3, -4, -5, -5, -5, -5, -5][i % 12]),
+    icon: [icon, 'sun', 'cloud', 'rain', 'rain', 'moon'][i % 6],
+    precipitationProbability: i === 0 ? rain : [0, 90, 80, 50, 25, 10][i % 6],
+    precipitationAmount: i < 3 ? 0.4 : 0,
+  }));
+  const daily = Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 10, 29 + i)).toISOString().slice(0, 10),
+    sunrise: sunrise + 24 * hour * i + 60000 * i, sunset: sunset + 24 * hour * i,
+    high: temperature + 3 + (i % 3), low: temperature - 5, uvIndexMax: 3,
+    icon: [icon, 'sun', 'cloud', 'rain', 'sun', 'partly', 'storm'][i],
+  }));
+  const current = { time: now - 60000, temperature, feelsLike: temperature + 2, icon,
+    isDay: !['moon', 'partly-night'].includes(icon), humidity: 65, cloudCover: 50,
+    windSpeed: 12, windDirection: 45, windGusts: 19, pressure: 1013, visibility: 8200 };
+  const model = { location: { name: 'Bengaluru', timezone: 'Asia/Kolkata' }, current, hourly, daily,
+    fetchedAt: now, state: 'fresh', illustrative: true };
+  return { now, model };
+}
+module.exports = { example };
+}
+};
+const cache = Object.create(null);
+function load(id) {
+  if (!cache[id]) {
+    const module = { exports: {} };
+    modules[id](module, load);
+    cache[id] = module;
+  }
+  return cache[id].exports;
+}
+return load("weather/studio");
+})();</script>
+</body>
+</html>

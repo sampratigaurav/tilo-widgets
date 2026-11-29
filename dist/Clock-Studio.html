@@ -145,19 +145,10 @@ function configure(input, widgetFamily) {
 
 module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
 },
-"./face": function (module, require) {
-const { glyphs } = require('./font');
+"./drawing": function (module, require) {
 const { original, reference } = require('./config');
 
-function matrixWidth(text) {
-  const pitch = 1 + original.gap;
-  return Array.from(text).reduce((width, char, index) => {
-    const gap = index === 0 ? 0 : char === ':' || text[index - 1] === ':' ? 1.12 : 1.48;
-    return width + gap + (char === ':' ? 1 : 4 * pitch + 1);
-  }, 0);
-}
-
-function drawFace(options, model, width, height, density = 2) {
+function drawing(options, width, height, density) {
   const [refWidth, refHeight] = reference[options.family];
   const scale = Math.min(width / refWidth, height / refHeight);
   const originX = (width - refWidth * scale) / 2;
@@ -180,21 +171,57 @@ function drawFace(options, model, width, height, density = 2) {
     });
   }
 
-  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h)) {
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
     if (intensity === 0) {
       if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
       return;
     }
     const brightness = intensity * options.brightness;
-    if (options.glow > 0) {
+    if (glow > 0) {
       for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
         const spread = Math.min(w, h) * expansion;
         shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
-          options.color, options.glow * brightness * opacity, radius + spread);
+          color, glow * brightness * opacity, radius + spread);
       }
     }
-    shape(cores, x, y, w, h, options.color, brightness, radius);
+    shape(cores, x, y, w, h, color, brightness, radius);
   }
+
+  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color,
+    });
+  }
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, original.divider);
+  }
+
+  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
+  const rectangle = (...args) => shape(overlays, ...args);
+  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
+}
+
+module.exports = { drawing };
+},
+"./face": function (module, require) {
+const { glyphs } = require('./font');
+const { original } = require('./config');
+const { drawing } = require('./drawing');
+
+function matrixWidth(text) {
+  const pitch = 1 + original.gap;
+  return Array.from(text).reduce((width, char, index) => {
+    const gap = index === 0 ? 0 : char === ':' || text[index - 1] === ':' ? 1.12 : 1.48;
+    return width + gap + (char === ':' ? 1 : 4 * pitch + 1);
+  }, 0);
+}
+
+function drawFace(options, model, width, height, density = 2) {
+  const { led, label, rule, commands, physicalPixel, refWidth } = drawing(options, width, height, density);
 
   function matrix(text, x, y, w, h, preferred, brightness = 1, align = 'center') {
     if (!text) return;
@@ -216,19 +243,6 @@ function drawFace(options, model, width, height, density = 2) {
         left += 4 * pitch + size;
       }
     });
-  }
-
-  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary) {
-    if (!text) return;
-    const font = Math.min(size, w / (text.length * 0.63));
-    overlays.push({
-      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
-      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color,
-    });
-  }
-
-  function rule(x, y, w, h = physicalPixel) {
-    shape(overlays, x, y, w, h, original.divider);
   }
 
   const { primary: t, secondary: s } = model;
@@ -353,7 +367,7 @@ function drawFace(options, model, width, height, density = 2) {
   if (t.fallback || (s && s.fallback)) {
     if (!options.showTimezone) label('TZ FALLBACK', 14, 145, refWidth - 28, 7, 'right');
   }
-  return [...inactive, ...halos, ...cores, ...overlays];
+  return commands();
 }
 
 function ringLevels(minute, mode) {

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilo Weather Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101010;color:#fff}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1100px;margin:auto;padding:44px 24px 64px}
+h1{margin:0 0 28px;font-size:clamp(32px,5vw,50px);letter-spacing:-.055em}
+h2{font-size:22px;letter-spacing:-.03em;margin:28px 0 14px}
+header{display:flex;align-items:baseline;gap:18px}
+.wordmark{font-size:26px;font-weight:800;letter-spacing:-.08em;color:#c7b5ff}
+.workspace{display:grid;grid-template-columns:1.12fr 1fr;gap:22px}
+.stage{display:grid;align-items:center;justify-items:center;min-height:306px;padding:26px 15px;background:#242424;border-radius:24px}
+canvas{display:block;max-width:100%;height:auto;background:#000;border-radius:20px}
+#preview{width:min(100%,var(--display-width))}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;background:#181818;border:1px solid #333;border-radius:24px;padding:17px}
+label{display:grid;gap:4px;font-size:13px;color:#e0e0e0;min-width:0}
+label.toggle{display:flex;align-items:center;gap:7px}
+label[hidden]{display:none}
+select,input:not([type=checkbox]),textarea{width:100%;min-width:0;border:1px solid #484848;border-radius:8px;background:#242424;color:#fff;padding:8px;font:inherit}
+input[type=range]{padding:3px 0;accent-color:#c7b5ff}
+input[type=color]{height:35px;padding:3px}
+input[type=checkbox]{accent-color:#c7b5ff}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button{border:1px solid #595959;border-radius:8px;padding:8px 12px;background:#242424;color:#fff;font:inherit;cursor:pointer}
+button.primary{background:#c7b5ff;border-color:#c7b5ff;color:#101010;font-weight:650}
+button:hover{border-color:#fff}
+textarea{height:69px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+p{color:#bdbdbd;font-size:13px;margin:8px 0 0}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+figure{margin:0;background:#242424;border-radius:16px;padding:10px;display:grid;gap:8px;place-items:center}
+figure canvas{width:min(100%,var(--card-width));border-radius:12px}
+figcaption{font-size:13px;color:#eee}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}#gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="wordmark">tilo.</span><h1>Weather Studio</h1></header>
+<div class="workspace">
+<div>
+<div class="stage"><canvas id="preview" role="img"></canvas></div>
+<div class="actions"><button class="primary" id="copy">Copy configuration</button><button id="reset">Reset</button><span id="status" role="status"></span></div>
+<label>Widget parameter JSON<textarea id="output" readonly spellcheck="false"></textarea></label>
+<p>Illustrative weather data. Paste the configuration into the matching Small or Medium Scriptable widget’s Parameter field.</p>
+</div>
+<form id="controls"></form>
+</div>
+<h2>Original collection</h2>
+<div id="gallery"></div>
+</main>
+<script>/* __BUNDLE__ */</script>
+</body>
+</html>

@@ -15,6 +15,10 @@ DOT / tilo Original is a collection of dot-matrix Home Screen widgets for Script
 
 Stage 3.1 adds eight clock layouts for Small and Medium. Use the [standalone Original Clock](dist/Tilo-Clock.js), configure it with the [offline Clock Studio](dist/Clock-Studio.html), and follow the [Original Clock guide](docs/original-clock.md). The table above links to the Phase 1 clock for existing setups and Large widgets.
 
+## Original Weather
+
+Stage 3.2 adds ten Small and Medium weather layouts. Get the [standalone Original Weather script](dist/Tilo-Weather.js), open the [offline Weather Studio](dist/Weather-Studio.html), or read the [Original Weather guide](docs/original-weather.md). This candidate uses Open-Meteo for non-commercial testing.
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
