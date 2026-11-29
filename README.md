@@ -11,6 +11,10 @@ DOT / tilo Original is a collection of dot-matrix Home Screen widgets for Script
 | [Day Progress](dist/day-progress.js) | Elapsed share of the current local day |
 | [Year Progress](dist/year-progress.js) | Elapsed share of the current local calendar year |
 
+## Original Clock
+
+Stage 3.1 adds eight clock layouts for Small and Medium. Use the [standalone Original Clock](dist/Tilo-Clock.js), configure it with the [offline Clock Studio](dist/Clock-Studio.html), and follow the [Original Clock guide](docs/original-clock.md). The table above links to the Phase 1 clock for existing setups and Large widgets.
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.

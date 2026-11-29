@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilo Clock Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101010;color:#fff}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1100px;margin:auto;padding:44px 24px 64px}
+h1{margin:0 0 28px;font-size:clamp(32px,5vw,50px);letter-spacing:-.055em}
+h2{font-size:22px;letter-spacing:-.03em;margin:28px 0 14px}
+header{display:flex;align-items:baseline;gap:18px}
+.wordmark{font-size:26px;font-weight:800;letter-spacing:-.08em;color:#c7b5ff}
+.workspace{display:grid;grid-template-columns:1.12fr 1fr;gap:22px}
+.stage{display:grid;align-items:center;justify-items:center;min-height:306px;padding:26px 15px;background:#242424;border-radius:24px}
+canvas{display:block;max-width:100%;height:auto;background:#000;border-radius:20px}
+#preview{width:min(100%,var(--display-width))}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;background:#181818;border:1px solid #333;border-radius:24px;padding:17px}
+label{display:grid;gap:4px;font-size:13px;color:#e0e0e0;min-width:0}
+label.toggle{display:flex;align-items:center;gap:7px}
+label[hidden]{display:none}
+select,input:not([type=checkbox]),textarea{width:100%;min-width:0;border:1px solid #484848;border-radius:8px;background:#242424;color:#fff;padding:8px;font:inherit}
+input[type=range]{padding:3px 0;accent-color:#c7b5ff}
+input[type=color]{height:35px;padding:3px}
+input[type=checkbox]{accent-color:#c7b5ff}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button{border:1px solid #595959;border-radius:8px;padding:8px 12px;background:#242424;color:#fff;font:inherit;cursor:pointer}
+button.primary{background:#c7b5ff;border-color:#c7b5ff;color:#101010;font-weight:650}
+button:hover{border-color:#fff}
+textarea{height:69px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+p{color:#bdbdbd;font-size:13px;margin:8px 0 0}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+figure{margin:0;background:#242424;border-radius:16px;padding:10px;display:grid;gap:8px;place-items:center}
+figure canvas{width:min(100%,var(--card-width));border-radius:12px}
+figcaption{font-size:13px;color:#eee}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}#gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="wordmark">tilo.</span><h1>Clock Studio</h1></header>
+<div class="workspace">
+<div>
+<div class="stage"><canvas id="preview" role="img"></canvas></div>
+<div class="actions"><button class="primary" id="copy">Copy configuration</button><button id="reset">Reset</button><span id="status" role="status"></span></div>
+<label>Widget parameter JSON<textarea id="output" readonly spellcheck="false"></textarea></label>
+<p>Paste the configuration into the matching Small or Medium Scriptable widget’s Parameter field.</p>
+</div>
+<form id="controls"></form>
+</div>
+<h2>Original collection</h2>
+<div id="gallery"></div>
+</main>
+<script>(function () {
+const modules = {
+"./config": function (module, require) {
+const original = Object.freeze({
+  background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
+  secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
+  gap: 0.24, roundness: 0.15, segments: 60,
+});
+
+const editions = {
+  white: original.white, lavender: '#C7B5FF', 'ice-blue': '#BEDCFF',
+  phosphor: '#74FF98', amber: '#FFB45E', crimson: '#FF7373',
+};
+const presets = {
+  classic: { glow: 0, brightness: 1 },
+  'soft-glow': { glow: 0.45, brightness: 1 },
+  neon: { glow: 0.85, brightness: 1 },
+  night: { glow: 0.15, brightness: 0.45 },
+};
+const layouts = {
+  signature: { id: 'TC-M01', family: 'medium' },
+  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
+  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
+  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
+  stack: { id: 'TC-S01', family: 'small' },
+  compact: { id: 'TC-S02', family: 'small', showDate: true },
+  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
+  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
+};
+const defaultLayout = { small: 'stack', medium: 'signature' };
+const reference = { small: [158, 158], medium: [338, 158] };
+const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+function readParameter(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  const text = value.trim();
+  if (owns(layouts, text)) return { layout: text };
+  try {
+    const result = JSON.parse(text);
+    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+  } catch {
+    return {};
+  }
+}
+
+function configure(input, widgetFamily) {
+  const value = readParameter(input);
+  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
+    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
+  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
+    ? value.layout : defaultLayout[family];
+  const defaults = layouts[layout];
+  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
+  const illumination = presets[preset];
+  const number = (key, fallback, min, max) => Number.isFinite(value[key])
+    ? Math.max(min, Math.min(max, value[key])) : fallback;
+  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
+  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
+    ? value[key].trim() : fallback;
+  return {
+    layout, family, preset,
+    edition: owns(editions, value.edition) ? value.edition : 'white',
+    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
+      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
+    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
+    timezone: zone('timezone', 'device'),
+    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
+    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
+    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
+    leadingZero: flag('leadingZero', true),
+    showAMPM: flag('showAMPM', true),
+    showDate: flag('showDate', defaults.showDate || false),
+    showTimezone: flag('showTimezone', defaults.showTimezone || false),
+    showInactivePixels: flag('showInactivePixels', true),
+    showRing: flag('showRing', true),
+    showCenterValue: flag('showCenterValue', true),
+    showModuleLabels: flag('showModuleLabels', true),
+    showOffsets: flag('showOffsets', true),
+    showCityNames: flag('showCityNames', true),
+    showTimeDifference: flag('showTimeDifference', true),
+    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
+    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
+      ? defaults.glow : illumination.glow, 0, 1),
+    brightness: number('brightness', illumination.brightness, 0.2, 1),
+    roundness: number('roundness', original.roundness, 0, 0.5),
+    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
+  };
+}
+
+module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+},
+"./face": function (module, require) {
+const { glyphs } = require('./font');
+const { original, reference } = require('./config');
+
+function matrixWidth(text) {
+  const pitch = 1 + original.gap;
+  return Array.from(text).reduce((width, char, index) => {
+    const gap = index === 0 ? 0 : char === ':' || text[index - 1] === ':' ? 1.12 : 1.48;
+    return width + gap + (char === ':' ? 1 : 4 * pitch + 1);
+  }, 0);
+}
+
+function drawFace(options, model, width, height, density = 2) {
+  const [refWidth, refHeight] = reference[options.family];
+  const scale = Math.min(width / refWidth, height / refHeight);
+  const originX = (width - refWidth * scale) / 2;
+  const originY = (height - refHeight * scale) / 2;
+  const halos = [];
+  const cores = [];
+  const inactive = [];
+  const overlays = [];
+  const snap = value => Math.round(value * density) / density;
+  const physicalPixel = 1 / (density * scale);
+
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+    const left = snap(originX + x * scale);
+    const top = snap(originY + y * scale);
+    layer.push({
+      type: 'rect', x: left, y: top,
+      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
+      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
+      color, alpha, radius: radius * scale,
+    });
+  }
+
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h)) {
+    if (intensity === 0) {
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
+      return;
+    }
+    const brightness = intensity * options.brightness;
+    if (options.glow > 0) {
+      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
+        const spread = Math.min(w, h) * expansion;
+        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
+          options.color, options.glow * brightness * opacity, radius + spread);
+      }
+    }
+    shape(cores, x, y, w, h, options.color, brightness, radius);
+  }
+
+  function matrix(text, x, y, w, h, preferred, brightness = 1, align = 'center') {
+    if (!text) return;
+    const pitchRatio = 1 + original.gap;
+    const units = matrixWidth(text);
+    const size = Math.min(preferred, w / units, h / (6 * pitchRatio + 1));
+    const pitch = pitchRatio * size;
+    let left = x + (align === 'center' ? (w - units * size) / 2 : 0);
+    const top = y + (h - (6 * pitch + size)) / 2;
+    Array.from(text).forEach((char, index) => {
+      if (index) left += size * (char === ':' || text[index - 1] === ':' ? 1.12 : 1.48);
+      if (char === ':') {
+        for (const row of [2, 4]) led(left, top + row * pitch, size, size, brightness);
+        left += size;
+      } else {
+        glyphs[char].forEach((row, r) => Array.from(row).forEach((pixel, c) => {
+          led(left + c * pitch, top + r * pitch, size, size, pixel === '1' ? brightness : 0);
+        }));
+        left += 4 * pitch + size;
+      }
+    });
+  }
+
+  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color,
+    });
+  }
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, original.divider);
+  }
+
+  const { primary: t, secondary: s } = model;
+  const time = value => value.hour + ':' + value.minutes;
+  const zone = value => value.fallback ? 'LOCAL* / FALLBACK' : value.zone;
+  const hasFooter = options.showDate || options.showTimezone;
+  function footer(value, x, y, w, centered = false) {
+    const date = options.showDate ? value.date : '';
+    const timezone = options.showTimezone ? zone(value) : '';
+    if (date && timezone && !centered) {
+      label(date, x, y, w / 2);
+      label(timezone, x + w / 2, y, w / 2, 8, 'right');
+    } else {
+      label([date, timezone].filter(Boolean).join('  /  '), x, y, w, 8, centered ? 'center' : 'left');
+    }
+  }
+
+  function ring(cx, cy, radius, size) {
+    if (!options.showRing) return;
+    ringLevels(t.minute, options.orbitMode).forEach((brightness, index) => {
+      const angle = -Math.PI / 2 + index * Math.PI / 30;
+      led(cx + Math.cos(angle) * radius - size / 2, cy + Math.sin(angle) * radius - size / 2,
+        size, size, brightness);
+    });
+  }
+
+  const renderLayout = {
+    signature() {
+      const start = (338 - matrixWidth(time(t)) * Math.min(hasFooter ? 9.27 : 9.68,
+        302 / matrixWidth(time(t)))) / 2;
+      matrix(t.period, start, 20, 50, 20, 2.26, 1, 'left');
+      matrix(time(t), 18, t.period ? 44 : 24, 302, hasFooter ? 78 : (t.period ? 90 : 110), hasFooter ? 9.27 : 9.68);
+      if (hasFooter) {
+        rule(18, 128, 302);
+        footer(t, 18, 135, 302);
+      }
+    },
+    orbit() {
+      const showSide = options.showRing || options.showCenterValue;
+      const w = showSide ? 184 : 302;
+      label([t.period, options.showTimezone ? zone(t) : ''].filter(Boolean).join(' / '), 18, 25, w, 9);
+      matrix(time(t), 18, 48, w, 59, 5.97);
+      if (options.showDate) label(t.date, 18, 119, w);
+      if (showSide) rule(213, 23, physicalPixel, 110);
+      ring(271, 79, 43, 3.6);
+      if (options.showCenterValue) {
+        label(t.minutes, 230, 59, 82, 28, 'center', original.white);
+        label('MIN', 230, 94, 82, 7, 'center');
+      }
+    },
+    timeline() {
+      footer(t, 20, 13, t.period ? 253 : 298);
+      label(t.period, 280, 13, 37, 8, 'right');
+      matrix(time(t), 18, 30, 302, 80, 8.47);
+      const left = 20.5;
+      const step = (297 - 3.6) / 59;
+      for (let index = 0; index < original.segments; index++) {
+        const h = index % 5 === 0 ? 13 : 8;
+        led(left + index * step, 130 - h, 3.6, h, index < t.minute ? 1 : 0, 0);
+      }
+      for (const mark of [0, 15, 30, 45, 60]) {
+        const x = left + 297 * mark / 60;
+        label(String(mark).padStart(2, '0'), x - 7, 138, 14, 7, 'center');
+      }
+    },
+    dual() {
+      const panels = [
+        [t, 18, 1, 'left', options.primaryCity],
+        [s, 175, options.secondaryBrightness, 'right', options.secondaryCity],
+      ];
+      for (const [value, x, brightness, align, city] of panels) {
+        if (options.showCityNames) label((city || value.city).toUpperCase(), x, 15, 145, 10, align);
+        const meta = [value.period, options.showTimezone ? [zone(value), options.showOffsets ? value.offsetText : ''].filter(Boolean).join(' / ') : ''];
+        label(meta.filter(Boolean).join(' / '), x, 33, 145, 8.5, align);
+        matrix(time(value), x, 53, 145, 45, 4.35, brightness);
+        if (options.showDate) label(value.date, x, 106, 145, 9, align);
+      }
+      rule(169, 18, physicalPixel, 110);
+      if (options.showTimeDifference) label('TIME DIFFERENCE / ' + model.difference, 15, 134, 308, 9, 'center');
+    },
+    stack() {
+      const h = hasFooter ? 53 : 63;
+      const top = hasFooter ? 13 : 12;
+      const dot = hasFooter ? 6.2 : 7.42;
+      matrix(t.hour, 22, top, 110, h, dot);
+      matrix(t.minutes, 22, top + h + 4.38, 110, h, dot);
+      label(t.period, 126, top, 19, 7, 'right');
+      if (hasFooter) footer(t, 14, 136, 130, true);
+    },
+    compact() {
+      matrix(t.period, 14, 27, 45, 16, 1.77, 1, 'left');
+      const y = hasFooter ? 53 : (t.period ? 65 : 53);
+      matrix(time(t), 14, y, 130, 52, 4.03);
+      if (hasFooter) {
+        rule(14, 115, 130);
+        footer(t, 14, 128, 130, true);
+      }
+    },
+    'orbit-mini'() {
+      ring(79, 79, 62, 4);
+      label(t.period, 49, 44, 60, 8, 'center');
+      matrix(time(t), 24, 57, 110, 37, 3.55);
+      if (options.showCenterValue) label(t.minutes + ' / 60 MIN', 35, 99, 88, 8, 'center');
+      if (hasFooter) footer(t, 37, 112, 84, true);
+    },
+    modular() {
+      const dot = hasFooter ? 4.5 : 5.08;
+      const h = hasFooter ? 40 : 46;
+      matrix(t.hour, 36, 16, 92, h, dot);
+      matrix(t.minutes, 36, 86, 92, h, dot, options.secondaryBrightness);
+      if (options.showModuleLabels) {
+        label('HRS', 14, 19, 26);
+        label('MIN', 14, 91, 26);
+      }
+      label(t.period, 127, 19, 17, 8, 'right');
+      rule(14, 77, 130);
+      if (hasFooter) footer(t, 14, 136, 130, true);
+    },
+  };
+
+  renderLayout[options.layout]();
+  if (t.fallback || (s && s.fallback)) {
+    if (!options.showTimezone) label('TZ FALLBACK', 14, 145, refWidth - 28, 7, 'right');
+  }
+  return [...inactive, ...halos, ...cores, ...overlays];
+}
+
+function ringLevels(minute, mode) {
+  return Array.from({ length: original.segments }, (_, index) => {
+    if (mode === 'position') return index === minute ? 1 : 0;
+    if (mode === 'trail') return Math.max(0, 1 - ((minute - index + 60) % 60) / 12);
+    return index < minute ? 1 : 0;
+  });
+}
+
+module.exports = { drawFace, matrixWidth, ringLevels };
+},
+"./font": function (module, require) {
+const glyphs = {
+  '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
+  '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
+  '2': '01110/10001/00001/00010/00100/01000/11111'.split('/'),
+  '3': '11110/00001/00001/01110/00001/00001/11110'.split('/'),
+  '4': '00010/00110/01010/10010/11111/00010/00010'.split('/'),
+  '5': '11111/10000/11110/00001/00001/10001/01110'.split('/'),
+  '6': '01110/10000/10000/11110/10001/10001/01110'.split('/'),
+  '7': '11111/00001/00010/00100/01000/01000/01000'.split('/'),
+  '8': '01110/10001/10001/01110/10001/10001/01110'.split('/'),
+  '9': '01110/10001/10001/01111/00001/00001/01110'.split('/'),
+  'P': '11110/10001/10001/11110/10000/10000/10000'.split('/'),
+  'A': '01110/10001/10001/11111/10001/10001/10001'.split('/'),
+  'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
+};
+
+module.exports = { glyphs };
+},
+"./studio": function (module, require) {
+const { configure, editions, presets, layouts, reference, original } = require('./config');
+const { clockModel, zonedTime } = require('./time');
+const { drawFace } = require('./face');
+
+const form = document.getElementById('controls');
+const preview = document.getElementById('preview');
+const output = document.getElementById('output');
+const status = document.getElementById('status');
+const pretty = key => key.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+const variables = {};
+const ranges = {
+  glow: [0, 100, 5], brightness: [20, 100, 5], roundness: [0, 50, 5],
+  secondaryBrightness: [40, 100, 1], hour: [0, 23, 1], minute: [0, 59, 1],
+};
+
+function field(key, text, type, choices = []) {
+  const label = document.createElement('label');
+  const caption = document.createElement('span');
+  caption.textContent = text;
+  caption.id = 'label-' + key;
+  const input = document.createElement(type === 'select' ? 'select' : 'input');
+  input.setAttribute('aria-labelledby', caption.id);
+  if (type === 'select') {
+    choices.forEach(value => input.add(new Option(pretty(value), value)));
+  } else {
+    input.type = type;
+  }
+  if (ranges[key]) [input.min, input.max, input.step] = ranges[key];
+  if (type === 'checkbox') label.className = 'toggle';
+  label.append(input.type === 'checkbox' ? input : caption, input.type === 'checkbox' ? caption : input);
+  form.append(label);
+  variables[key] = { input, caption, text, label };
+}
+
+field('layout', 'Layout', 'select', Object.keys(layouts));
+field('edition', 'LED edition', 'select', [...Object.keys(editions), 'custom']);
+field('color', 'Custom color', 'color');
+field('preset', 'Illumination', 'select', Object.keys(presets));
+field('format', 'Time format', 'select', ['12h', '24h']);
+field('orbitMode', 'Orbit mode', 'select', ['progress', 'position', 'trail']);
+field('timezone', 'Timezone', 'text');
+field('secondaryTimezone', 'Second timezone', 'text');
+field('primaryCity', 'First city label', 'text');
+field('secondaryCity', 'Second city label', 'text');
+for (const [key, label] of [
+  ['hour', 'Preview hour'], ['minute', 'Preview minute'], ['glow', 'Glow'],
+  ['brightness', 'Brightness'], ['roundness', 'Roundness'], ['secondaryBrightness', 'Secondary brightness'],
+]) field(key, label, 'range');
+for (const [key, label] of [
+  ['showInactivePixels', 'Inactive pixels'], ['showAMPM', 'AM/PM'], ['showDate', 'Date'],
+  ['showTimezone', 'Timezone label'], ['showRing', 'Minute ring'], ['showCenterValue', 'Minute value'],
+  ['showModuleLabels', 'Module labels'], ['showCityNames', 'City names'],
+  ['showOffsets', 'UTC offsets'], ['showTimeDifference', 'Time difference'], ['leadingZero', 'Leading zero'],
+]) field(key, label, 'checkbox');
+
+const value = key => variables[key].input.value;
+function loadDefaults(layout, preset) {
+  const defaults = configure({ layout, preset });
+  if (!preset) defaults.preset = 'soft-glow';
+  for (const [key, item] of Object.entries(variables)) {
+    if (!(key in defaults)) continue;
+    if (item.input.type === 'checkbox') item.input.checked = defaults[key];
+    else if (ranges[key]) item.input.value = Math.round(defaults[key] * 100);
+    else item.input.value = defaults[key];
+  }
+}
+
+function paint(canvas, options, instant) {
+  const [w, h] = reference[options.family];
+  const density = 3;
+  canvas.width = w * density;
+  canvas.height = h * density;
+  canvas.style.aspectRatio = w + ' / ' + h;
+  canvas.setAttribute('aria-label', pretty(options.layout) + ' clock preview');
+  const context = canvas.getContext('2d');
+  context.scale(density, density);
+  context.fillStyle = original.background;
+  context.fillRect(0, 0, w, h);
+  for (const item of drawFace(options, clockModel(instant, options), w, h, density)) {
+    context.fillStyle = item.color;
+    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
+    if (item.type === 'rect') {
+      context.beginPath();
+      context.roundRect(item.x, item.y, item.w, item.h, Math.min(item.radius, item.w / 2, item.h / 2));
+      context.fill();
+    } else {
+      context.font = item.size + 'px ui-monospace, monospace';
+      context.textAlign = item.align;
+      context.textBaseline = 'top';
+      const shift = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
+      context.fillText(item.text, item.x + shift, item.y + item.size * 0.13, item.w);
+    }
+  }
+}
+
+function update() {
+  const parameter = {};
+  for (const [key, item] of Object.entries(variables)) {
+    if (key === 'hour' || key === 'minute') continue;
+    if (item.input.type === 'checkbox') parameter[key] = item.input.checked;
+    else if (ranges[key]) parameter[key] = Number(item.input.value) / 100;
+    else parameter[key] = item.input.value;
+  }
+  if (parameter.edition === 'custom') delete parameter.edition;
+  else delete parameter.color;
+  const options = configure(parameter);
+  const isOrbit = layouts[options.layout].minuteVisualization === 'ring';
+  const isDual = options.layout === 'dual';
+  const isModular = options.layout === 'modular';
+  const irrelevant = {
+    color: value('edition') !== 'custom', orbitMode: !isOrbit,
+    showRing: !isOrbit, showCenterValue: !isOrbit,
+    secondaryBrightness: !(isDual || isModular),
+    secondaryTimezone: !isDual, primaryCity: !isDual, secondaryCity: !isDual,
+    showCityNames: !isDual, showOffsets: !isDual,
+    showTimeDifference: !isDual, showModuleLabels: !isModular,
+    showAMPM: options.format === '24h',
+  };
+  for (const [key, hidden] of Object.entries(irrelevant)) variables[key].label.hidden = hidden;
+  for (const [key, item] of Object.entries(variables)) {
+    if (ranges[key]) item.caption.textContent = item.text + ' · ' + item.input.value +
+      (key === 'hour' || key === 'minute' ? '' : '%');
+  }
+  const sample = new Date(Date.UTC(2026, 10, 29, Number(value('hour')), Number(value('minute'))));
+  // The preview controls specify local wall time in the primary zone.
+  const zoned = zonedTime(sample, options.timezone, options);
+  const candidate = new Date(+sample - zoned.offset * 60000);
+  const corrected = zonedTime(candidate, options.timezone, options);
+  const instant = new Date(+sample - corrected.offset * 60000);
+  preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
+  paint(preview, options, instant);
+  output.value = JSON.stringify(parameter);
+  status.textContent = '';
+}
+
+function reset() {
+  loadDefaults('signature');
+  variables.hour.input.value = 13;
+  variables.minute.input.value = 51;
+  update();
+}
+
+form.addEventListener('submit', event => event.preventDefault());
+form.addEventListener('input', event => {
+  if (event.target === variables.layout.input) {
+    loadDefaults(value('layout'));
+  } else if (event.target === variables.preset.input) {
+    const preset = presets[value('preset')];
+    variables.glow.input.value = preset.glow * 100;
+    variables.brightness.input.value = preset.brightness * 100;
+  }
+  update();
+});
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = 'Copied';
+  } catch {
+    output.focus();
+    output.select();
+    status.textContent = document.execCommand('copy') ? 'Copied' : 'Configuration selected';
+  }
+});
+
+for (const layout of Object.keys(layouts)) {
+  const figure = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const caption = document.createElement('figcaption');
+  caption.textContent = pretty(layout);
+  const options = configure(layout === 'dual'
+    ? { layout, timezone: 'Asia/Kolkata', secondaryTimezone: 'Europe/London', primaryCity: 'Bengaluru' }
+    : { layout, timezone: 'UTC' });
+  canvas.style.setProperty('--card-width', options.family === 'medium' ? '100%' : '158px');
+  paint(canvas, options, new Date(layout === 'dual' ? '2026-11-29T08:21:00Z' : '2026-11-29T13:51:00Z'));
+  figure.append(canvas, caption);
+  document.getElementById('gallery').append(figure);
+}
+reset();
+},
+"./time": function (module, require) {
+const digits = value => String(value).padStart(2, '0');
+const dateNames = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short', month: 'short', day: '2-digit', timeZone: 'UTC',
+});
+
+function formatOffset(minutes) {
+  const absolute = Math.abs(minutes);
+  return (minutes < 0 ? '-' : '+') + digits(Math.floor(absolute / 60)) + ':' + digits(absolute % 60);
+}
+
+function zonedTime(instant, requested, options) {
+  let zone = requested;
+  let fallback = false;
+  let formatter;
+  const fields = {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    hourCycle: 'h23', timeZoneName: 'short',
+  };
+  try {
+    formatter = new Intl.DateTimeFormat('en-GB', { ...fields, timeZone: zone === 'device' ? undefined : zone });
+  } catch {
+    fallback = true;
+    zone = 'device';
+    formatter = new Intl.DateTimeFormat('en-GB', fields);
+  }
+  const parts = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
+  const hour = Number(parts.hour) % 24;
+  const minute = Number(parts.minute);
+  const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, hour, minute);
+  const offset = (local - Math.floor(+instant / 60000) * 60000) / 60000;
+  const calendar = dateNames.formatToParts(new Date(local));
+  const date = Object.fromEntries(calendar.map(part => [part.type, part.value]));
+  const clockHour = options.format === '12h' ? hour % 12 || 12 : hour;
+  const city = formatter.resolvedOptions().timeZone.split('/').pop().replace(/_/g, ' ').toUpperCase();
+  return {
+    hour: options.leadingZero ? digits(clockHour) : String(clockHour),
+    minute, minutes: digits(minute), offset, offsetText: formatOffset(offset), city,
+    period: options.format === '12h' && options.showAMPM ? (hour < 12 ? 'AM' : 'PM') : '',
+    zone: fallback ? 'LOCAL*' : zone === 'device' ? 'LOCAL' : (parts.timeZoneName || city).toUpperCase(),
+    fallback,
+    date: (date.weekday + ' / ' + date.day + ' ' + date.month).toUpperCase(),
+  };
+}
+
+function clockModel(instant, options) {
+  const primary = zonedTime(instant, options.timezone, options);
+  const secondary = options.layout === 'dual' ? zonedTime(instant, options.secondaryTimezone, options) : null;
+  return {
+    primary, secondary,
+    difference: secondary ? formatOffset(secondary.offset - primary.offset) : '',
+    refresh: new Date((Math.floor(+instant / 60000) + 1) * 60000),
+  };
+}
+
+module.exports = { zonedTime, clockModel };
+}
+};
+const cache = Object.create(null);
+function load(id) {
+  if (!cache[id]) {
+    const module = { exports: {} };
+    modules[id](module, load);
+    cache[id] = module;
+  }
+  return cache[id].exports;
+}
+return load("./studio");
+})();</script>
+</body>
+</html>
