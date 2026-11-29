@@ -35,6 +35,10 @@ Stage 3.5 adds thirteen Medium and Large GitHub layouts. Get the [standalone Ori
 
 Stage 3.6 adds eighteen Small, Medium and Large calendar layouts. Get the [standalone Original Calendar script](dist/Tilo-Calendar.js), open the [offline Calendar Studio](dist/Calendar-Studio.html), or read the [Original Calendar guide](docs/original-calendar.md) for setup, permissions and privacy.
 
+## Original Day
+
+Stage 3.7 adds sixteen Small and Medium layouts for full-day and personal-window progress. Install the [standalone Original Day script](dist/Tilo-Day.js), open the [offline Day Studio](dist/Day-Studio.html), or read the [Original Day guide](docs/original-day.md).
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
