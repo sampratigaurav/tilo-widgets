@@ -27,6 +27,10 @@ Stage 3.3 adds twelve offline Small and Medium calendar-year layouts. Get the [s
 
 Stage 3.4 adds twelve offline Small and Medium battery layouts. Get the [standalone Original Battery script](dist/Tilo-Battery.js), open the [Battery Studio](dist/Battery-Studio.html), or read the [Original Battery guide](docs/original-battery.md). The Phase 1 Battery script remains in the table above.
 
+## Original GitHub
+
+Stage 3.5 adds thirteen Medium and Large GitHub layouts. Get the [standalone Original GitHub script](dist/Tilo-GitHub.js), open the [offline GitHub Studio](dist/GitHub-Studio.html), or read the [Original GitHub guide](docs/original-github.md) for public repository setup and Keychain authentication.
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.

@@ -1,7 +1,7 @@
 const { original, reference } = require('./config');
 
 function drawing(options, width, height, density) {
-  const [refWidth, refHeight] = reference[options.family];
+  const [refWidth, refHeight] = options.referenceSize || reference[options.family];
   const scale = Math.min(width / refWidth, height / refHeight);
   const originX = (width - refWidth * scale) / 2;
   const originY = (height - refHeight * scale) / 2;
