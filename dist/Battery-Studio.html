@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilo Battery Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101010;color:#fff}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1100px;margin:auto;padding:44px 24px 64px}
+h1{margin:0 0 28px;font-size:clamp(32px,5vw,50px);letter-spacing:-.055em}
+h2{font-size:22px;letter-spacing:-.03em;margin:28px 0 14px}
+header{display:flex;align-items:baseline;gap:18px}
+.wordmark{font-size:26px;font-weight:800;letter-spacing:-.08em;color:#c7b5ff}
+.workspace{display:grid;grid-template-columns:1.12fr 1fr;gap:22px}
+.stage{display:grid;align-items:center;justify-items:center;min-height:306px;padding:26px 15px;background:#242424;border-radius:24px}
+canvas{display:block;max-width:100%;height:auto;background:#000;border-radius:20px}
+#preview{width:min(100%,var(--display-width))}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;background:#181818;border:1px solid #333;border-radius:24px;padding:17px}
+label{display:grid;gap:4px;font-size:13px;color:#e0e0e0;min-width:0}
+label.toggle{display:flex;align-items:center;gap:7px}
+label[hidden]{display:none}
+select,input:not([type=checkbox]),textarea{width:100%;min-width:0;border:1px solid #484848;border-radius:8px;background:#242424;color:#fff;padding:8px;font:inherit}
+input[type=range]{padding:3px 0;accent-color:#c7b5ff}
+input[type=color]{height:35px;padding:3px}
+input[type=checkbox]{accent-color:#c7b5ff}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button{border:1px solid #595959;border-radius:8px;padding:8px 12px;background:#242424;color:#fff;font:inherit;cursor:pointer}
+button.primary{background:#c7b5ff;border-color:#c7b5ff;color:#101010;font-weight:650}
+button:hover{border-color:#fff}
+textarea{height:69px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+p{color:#bdbdbd;font-size:13px;margin:8px 0 0}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+figure{margin:0;background:#242424;border-radius:16px;padding:10px;display:grid;gap:8px;place-items:center}
+figure canvas{width:min(100%,var(--card-width));border-radius:12px}
+figcaption{font-size:13px;color:#eee}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}#gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="wordmark">tilo.</span><h1>Battery Studio</h1></header>
+<div class="workspace">
+<div>
+<div class="stage"><canvas id="preview" role="img"></canvas></div>
+<div class="actions"><button class="primary" id="copy">Copy configuration</button><button id="reset">Reset</button><span id="status" role="status"></span></div>
+<label>Widget parameter JSON<textarea id="output" readonly spellcheck="false"></textarea></label>
+<p>Preview readings are simulated. Paste the configuration into the matching Small or Medium Scriptable widget’s Parameter field.</p>
+</div>
+<form id="controls"></form>
+</div>
+<h2>Original collection</h2>
+<div id="gallery"></div>
+</main>
+<script>(function () {
+const modules = {
+"battery/studio": function (module, require) {
+const { configure, layouts, patterns, editions, presets, reference, original } = require("battery/config");
+const { batteryReading, batteryModel } = require("battery/model");
+const { renderBattery } = require("battery/face");
+
+const form = document.getElementById('controls');
+const preview = document.getElementById('preview');
+const output = document.getElementById('output');
+const status = document.getElementById('status');
+const pretty = key => String(key).split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+const fields = {};
+const ranges = {
+  level: [0, 100, 1], glow: [0, 100, 5], brightness: [20, 100, 5], roundness: [0, 50, 5],
+  critical: [1, 19, 1], low: [2, 50, 1], target: [50, 100, 5],
+};
+const toggles = {
+  showHeader: 'Header', showFooter: 'Footer', showPercentage: 'Percentage', showStatus: 'Status label',
+  showDepletedPercentage: 'Depleted percentage', showPointsToFull: 'Points to full', showLastUpdated: 'Last updated',
+  pureDisplay: 'Pure Energy', showInactivePixels: 'Inactive pixels', reduceDenseGridGlow: 'Reduce dense-grid glow',
+  partialSegments: 'Partial segments', showNeedle: 'Needle', showScale: 'Instrument scale',
+  showCondition: 'Condition label', showActiveCount: 'Active cell count', showInactiveCount: 'Inactive cell count',
+  adaptiveStateIcons: 'Adaptive icon', targetEnabled: 'Charge target',
+};
+function field(key, title, type, values = []) {
+  const label = document.createElement('label');
+  const caption = document.createElement('span');
+  caption.textContent = title;
+  caption.id = 'label-' + key;
+  const input = document.createElement(type === 'select' ? 'select' : 'input');
+  input.setAttribute('aria-labelledby', caption.id);
+  if (type === 'select') values.forEach(value => input.add(new Option(value === 'discharging' ? 'Unplugged' : pretty(value), value)));
+  else input.type = type;
+  if (ranges[key]) [input.min, input.max, input.step] = ranges[key];
+  if (type === 'checkbox') label.className = 'toggle';
+  label.append(type === 'checkbox' ? input : caption, type === 'checkbox' ? caption : input);
+  form.append(label);
+  fields[key] = { input, caption, title, label };
+}
+for (const [key, title, values] of [
+  ['layout', 'Layout', Object.keys(layouts)],
+  ['state', 'Preview power state', ['discharging', 'charging', 'full', 'unknown', 'unavailable']],
+  ['colorMode', 'Color mode', ['adaptive', 'monochrome', 'custom', 'instrument']],
+  ['edition', 'LED edition', Object.keys(editions)], ['preset', 'Illumination', Object.keys(presets)],
+  ['fillDirection', 'Cell fill pattern', patterns], ['centerMetric', 'Core center', ['percentage', 'lightning', 'none']],
+  ['icon', 'Fixed artwork', ['battery', 'lightning', 'full', 'low-battery', 'plug', 'power', 'unavailable', 'warning']],
+]) field(key, title, 'select', values);
+field('color', 'Custom HEX', 'color');
+const titles = { level: 'Preview charge', critical: 'Critical threshold', low: 'Low threshold', target: 'Target percentage' };
+for (const key of Object.keys(ranges)) field(key, titles[key] || pretty(key), 'range');
+for (const [key, title] of Object.entries(toggles)) field(key, title, 'checkbox');
+
+const entry = key => fields[key].input;
+const value = key => entry(key).value;
+function set(key, val) {
+  const input = entry(key);
+  if (input.type === 'checkbox') input.checked = val;
+  else input.value = val;
+}
+function applyDefaults(layout, reset) {
+  const cfg = configure(layout);
+  entry('critical').max = 19;
+  entry('low').min = 2;
+  for (const [key, val] of Object.entries(cfg)) if (key in fields) {
+    set(key, ranges[key] ? Math.round(val * 100) : val);
+  }
+  set('critical', cfg.thresholds.critical);
+  set('low', cfg.thresholds.low);
+  set('target', cfg.chargeTarget.percentage);
+  set('targetEnabled', cfg.chargeTarget.enabled);
+  if (reset) { set('level', 78); set('state', 'discharging'); }
+}
+function paint(canvas, options, model) {
+  const [w, h] = reference[options.family];
+  const density = 3;
+  canvas.width = w * density;
+  canvas.height = h * density;
+  canvas.style.aspectRatio = w + ' / ' + h;
+  canvas.setAttribute('aria-label', pretty(options.layout) + ' battery preview');
+  const context = canvas.getContext('2d');
+  context.scale(density, density);
+  context.fillStyle = original.background;
+  context.fillRect(0, 0, w, h);
+  for (const item of renderBattery(options, model, w, h, density)) {
+    context.fillStyle = item.color;
+    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
+    if (item.type === 'rect') {
+      context.beginPath();
+      context.roundRect(item.x, item.y, item.w, item.h, Math.min(item.radius, item.w / 2, item.h / 2));
+      context.fill();
+    } else {
+      context.font = item.size + 'px ui-monospace, monospace';
+      context.textAlign = item.align;
+      context.textBaseline = 'top';
+      const shift = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
+      context.fillText(item.text, item.x + shift, item.y + item.size * 0.13, item.w);
+    }
+  }
+}
+
+
+const sampleTime = new Date(2026, 10, 29, 13, 51);
+function update() {
+  const cfg = {
+    thresholds: { low: Number(value('low')), critical: Number(value('critical')) },
+    chargeTarget: { enabled: entry('targetEnabled').checked, percentage: Number(value('target')) },
+  };
+  for (const [key, { input }] of Object.entries(fields)) {
+    if (['state', 'level', 'low', 'critical', 'target', 'targetEnabled'].includes(key)) continue;
+    cfg[key] = input.type === 'checkbox' ? input.checked : ranges[key] ? Number(input.value) / 100 : input.value;
+  }
+  if (cfg.colorMode !== 'custom') delete cfg.color;
+  const options = configure(cfg);
+  entry('critical').max = options.thresholds.low - 1;
+  entry('low').min = options.thresholds.critical + 1;
+  const is = (...names) => names.includes(options.layout);
+  const layout = layouts[options.layout];
+  const show = {
+    color: options.colorMode === 'custom', edition: options.colorMode === 'custom',
+    fillDirection: is('cell','cell-mini'), centerMetric: is('core'), pureDisplay: !!layout.pure,
+    icon: is('dynamo','bolt') && !options.adaptiveStateIcons,
+    adaptiveStateIcons: is('dynamo','bolt'),
+    showStatus: !!layout.status || is('cell','core'), showDepletedPercentage: is('power'),
+    showPointsToFull: is('dynamo'), showNeedle: is('reserve'), showScale: is('reserve','voltage'),
+    showCondition: is('reserve','voltage'), showActiveCount: is('cell'), showInactiveCount: is('cell'),
+    partialSegments: is('power','voltage','dynamo','power-mini','cartridge','stack'),
+    targetEnabled: !!layout.target, target: !!layout.target && cfg.chargeTarget.enabled,
+  };
+  for (const [key, visible] of Object.entries(show)) fields[key].label.hidden = !visible;
+  for (const key of Object.keys(ranges)) fields[key].caption.textContent = fields[key].title + ' · ' + value(key) + '%';
+  const state = value('state');
+  const data = batteryReading(state === 'unavailable' ? null : Number(value('level')) / 100, state, 'IPHONE', sampleTime);
+  preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
+  paint(preview, options, batteryModel(data, options));
+  output.value = JSON.stringify(cfg);
+  status.textContent = '';
+}
+function reset() { applyDefaults('power', true); update(); }
+form.addEventListener('submit', event => event.preventDefault());
+form.addEventListener('input', event => {
+  if (event.target === entry('layout')) applyDefaults(value('layout'), false);
+  if (event.target === entry('preset')) {
+    const preset = presets[value('preset')];
+    set('glow', preset.glow * 100);
+    set('brightness', preset.brightness * 100);
+  }
+  if (event.target === entry('edition')) set('color', editions[value('edition')]);
+  if (event.target === entry('state') && value('state') === 'full') set('level', 100);
+  update();
+});
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = 'Copied';
+  } catch {
+    output.select();
+    status.textContent = document.execCommand('copy') ? 'Copied' : 'Configuration selected';
+  }
+});
+for (const layout of Object.keys(layouts)) {
+  const figure = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const caption = document.createElement('figcaption');
+  caption.textContent = pretty(layout);
+  const options = configure(layout);
+  const state = ['dynamo', 'bolt'].includes(layout) ? 'charging' : 'discharging';
+  const data = batteryReading(0.78, state, 'IPHONE', sampleTime);
+  canvas.style.setProperty('--card-width', options.family === 'medium' ? '100%' : '158px');
+  paint(canvas, options, batteryModel(data, options));
+  figure.append(canvas, caption);
+  document.getElementById('gallery').append(figure);
+}
+reset();
+},
+"battery/config": function (module, require) {
+const { original, editions, presets, reference } = require("clock/config");
+
+const layouts = {
+  power: { id: 'TB-M01', family: 'medium', status: true, target: true },
+  reactor: { id: 'TB-M02', family: 'medium', status: true },
+  cell: { id: 'TB-M03', family: 'medium', pure: true },
+  voltage: { id: 'TB-M04', family: 'medium', status: true, target: true, mode: 'instrument' },
+  dynamo: { id: 'TB-M05', family: 'medium', status: true, target: true },
+  reserve: { id: 'TB-M06', family: 'medium', status: true },
+  'power-mini': { id: 'TB-S01', family: 'small', status: true },
+  core: { id: 'TB-S02', family: 'small', pure: true },
+  'cell-mini': { id: 'TB-S03', family: 'small', pure: true },
+  cartridge: { id: 'TB-S04', family: 'small', pure: true },
+  bolt: { id: 'TB-S05', family: 'small', status: true, pure: true },
+  stack: { id: 'TB-S06', family: 'small', pure: true },
+};
+const defaults = { medium: 'power', small: 'power-mini' };
+const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+const patterns = ['horizontal', 'vertical', 'reverse', 'serpentine'];
+
+function configure(input, widgetFamily) {
+  let raw = input;
+  if (typeof input === 'string') {
+    const text = input.trim();
+    if (own(layouts, text)) raw = { layout: text };
+    else {
+      try { raw = JSON.parse(text); } catch { raw = {}; }
+    }
+  }
+  raw = record(raw);
+  const sections = { appearance: { primaryColor: 'color', glowIntensity: 'glow', colorMode: 'colorMode',
+    edition: 'edition', preset: 'preset', brightness: 'brightness', showInactivePixels: 'showInactivePixels',
+    reduceDenseGridGlow: 'reduceDenseGridGlow' },
+  matrix: { cornerRadiusRatio: 'roundness' },
+  content: { showHeader: 'showHeader', showFooter: 'showFooter', showPercentage: 'showPercentage',
+    showChargingStatus: 'showStatus', showDepletedPercentage: 'showDepletedPercentage',
+    showLastUpdated: 'showLastUpdated', pureDisplay: 'pureDisplay' },
+  cellMatrix: { fillDirection: 'fillDirection' }, batteryShape: { partialSegments: 'partialSegments' },
+  rings: { centerMetric: 'centerMetric' }, instrument: { showNeedle: 'showNeedle', showScale: 'showScale' },
+  icons: { adaptiveStateIcons: 'adaptiveStateIcons', icon: 'icon' } };
+  const v = Object.create(null);
+  for (const [section, keys] of Object.entries(sections)) {
+    const values = record(raw[section]);
+    for (const [key, dest] of Object.entries(keys)) if (own(values, key)) v[dest] = values[key];
+  }
+  Object.assign(v, raw);
+  const family = own(defaults, widgetFamily) ? widgetFamily : own(layouts, v.layout) ? layouts[v.layout].family : 'medium';
+  const layout = own(layouts, v.layout) && layouts[v.layout].family === family ? v.layout : defaults[family];
+  const selected = layouts[layout];
+  const edition = own(editions, v.edition) ? v.edition : 'white';
+  const preset = own(presets, v.preset) ? v.preset : 'soft-glow';
+  const isHex = typeof v.color === 'string' && /^#[0-9a-f]{6}$/i.test(v.color);
+  const pick = (value, values, fallback) => values.includes(value) ? value : fallback;
+  const flag = (key, fallback = true) => typeof v[key] === 'boolean' ? v[key] : fallback;
+  const range = (value, fallback, min, max) => Math.min(max, Math.max(min, Number.isFinite(value) ? value : fallback));
+  const threshold = record(v.thresholds);
+  const low = Math.round(range(threshold.low, 20, 2, 50));
+  const critical = Math.round(range(threshold.critical, 10, 1, low - 1));
+  const target = record(v.chargeTarget);
+  return {
+    family, layout, edition, preset,
+    colorMode: pick(v.colorMode, ['monochrome', 'custom', 'adaptive', 'instrument'],
+      (isHex || edition !== 'white') ? 'custom' : selected.mode || 'adaptive'),
+    color: isHex ? v.color.toUpperCase() : editions[edition],
+    glow: range(v.glow, presets[preset].glow, 0, 1),
+    brightness: range(v.brightness, presets[preset].brightness, 0.2, 1),
+    roundness: range(v.roundness, 0.15, 0, 0.5),
+    thresholds: { low, critical },
+    chargeTarget: { enabled: !!selected.target && target.enabled === true, percentage: Math.round(range(target.percentage, 80, 50, 100) / 5) * 5 },
+    fillDirection: pick(v.fillDirection, patterns, 'horizontal'),
+    centerMetric: pick(v.centerMetric, ['percentage', 'lightning', 'none'], 'percentage'),
+    icon: pick(v.icon, ['battery', 'lightning', 'full', 'low-battery', 'plug', 'power', 'unavailable', 'warning'], 'battery'),
+    showHeader: flag('showHeader'), showFooter: flag('showFooter'), showPercentage: flag('showPercentage'),
+    showStatus: flag('showStatus', !!selected.status), showDepletedPercentage: flag('showDepletedPercentage', layout === 'power'),
+    showPointsToFull: flag('showPointsToFull'), showLastUpdated: flag('showLastUpdated', false),
+    showInactivePixels: flag('showInactivePixels'), reduceDenseGridGlow: flag('reduceDenseGridGlow'),
+    showNeedle: flag('showNeedle'), showScale: flag('showScale'), showCondition: flag('showCondition'),
+    showActiveCount: flag('showActiveCount'), showInactiveCount: flag('showInactiveCount'),
+    adaptiveStateIcons: flag('adaptiveStateIcons'), partialSegments: flag('partialSegments'),
+    pureDisplay: !!selected.pure && flag('pureDisplay', false),
+  };
+}
+module.exports = { layouts, patterns, configure, original, editions, presets, reference };
+},
+"clock/config": function (module, require) {
+const original = Object.freeze({
+  background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
+  secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
+  gap: 0.24, roundness: 0.15, segments: 60,
+});
+
+const editions = {
+  white: original.white, lavender: '#C7B5FF', 'ice-blue': '#BEDCFF',
+  phosphor: '#74FF98', amber: '#FFB45E', crimson: '#FF7373',
+};
+const presets = {
+  classic: { glow: 0, brightness: 1 },
+  'soft-glow': { glow: 0.45, brightness: 1 },
+  neon: { glow: 0.85, brightness: 1 },
+  night: { glow: 0.15, brightness: 0.45 },
+};
+const layouts = {
+  signature: { id: 'TC-M01', family: 'medium' },
+  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
+  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
+  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
+  stack: { id: 'TC-S01', family: 'small' },
+  compact: { id: 'TC-S02', family: 'small', showDate: true },
+  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
+  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
+};
+const defaultLayout = { small: 'stack', medium: 'signature' };
+const reference = { small: [158, 158], medium: [338, 158] };
+const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+function readParameter(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  const text = value.trim();
+  if (owns(layouts, text)) return { layout: text };
+  try {
+    const result = JSON.parse(text);
+    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+  } catch {
+    return {};
+  }
+}
+
+function configure(input, widgetFamily) {
+  const value = readParameter(input);
+  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
+    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
+  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
+    ? value.layout : defaultLayout[family];
+  const defaults = layouts[layout];
+  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
+  const illumination = presets[preset];
+  const number = (key, fallback, min, max) => Number.isFinite(value[key])
+    ? Math.max(min, Math.min(max, value[key])) : fallback;
+  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
+  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
+    ? value[key].trim() : fallback;
+  return {
+    layout, family, preset,
+    edition: owns(editions, value.edition) ? value.edition : 'white',
+    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
+      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
+    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
+    timezone: zone('timezone', 'device'),
+    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
+    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
+    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
+    leadingZero: flag('leadingZero', true),
+    showAMPM: flag('showAMPM', true),
+    showDate: flag('showDate', defaults.showDate || false),
+    showTimezone: flag('showTimezone', defaults.showTimezone || false),
+    showInactivePixels: flag('showInactivePixels', true),
+    showRing: flag('showRing', true),
+    showCenterValue: flag('showCenterValue', true),
+    showModuleLabels: flag('showModuleLabels', true),
+    showOffsets: flag('showOffsets', true),
+    showCityNames: flag('showCityNames', true),
+    showTimeDifference: flag('showTimeDifference', true),
+    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
+    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
+      ? defaults.glow : illumination.glow, 0, 1),
+    brightness: number('brightness', illumination.brightness, 0.2, 1),
+    roundness: number('roundness', original.roundness, 0, 0.5),
+    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
+  };
+}
+
+module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+},
+"battery/model": function (module, require) {
+const { editions, original } = require("battery/config");
+
+const stateColors = {
+  normal: original.white, full: editions['ice-blue'], charging: editions.phosphor,
+  low: editions.amber, critical: editions.crimson, unknown: original.secondary, unavailable: original.secondary,
+};
+const stateLabels = {
+  normal: 'DISCHARGING', full: 'FULLY CHARGED', charging: 'CHARGING', low: 'LOW BATTERY',
+  critical: 'CRITICAL LEVEL', unknown: 'POWER STATE UNKNOWN', unavailable: 'DATA UNAVAILABLE',
+};
+const stateIcons = {
+  normal: 'battery', full: 'full', charging: 'lightning', low: 'low-battery',
+  critical: 'warning', unknown: 'power', unavailable: 'unavailable',
+};
+
+function batteryReading(level, state, deviceLabel, now) {
+  const available = Number.isFinite(level) && level >= 0 && level <= 1;
+  const percentage = available ? Math.round(level * 100) : null;
+  return { available, level: available ? level : null, percentage,
+    displayFraction: available ? percentage / 100 : null, state, deviceLabel,
+    lowPowerMode: null, sampledAt: now.toISOString() };
+}
+
+function getBatteryData(device, now = new Date()) {
+  const read = (method, fallback) => {
+    try { return device[method](); } catch { return fallback; }
+  };
+  const level = read('batteryLevel', null);
+  const state = read('isFullyCharged', false) === true ? 'full' :
+    read('isCharging', false) === true ? 'charging' :
+      read('isDischarging', false) === true ? 'discharging' : 'unknown';
+  const deviceLabel = read('isPad', false) ? 'IPAD' : read('isPhone', true) ? 'IPHONE' : 'DEVICE';
+  return batteryReading(level, state, deviceLabel, now);
+}
+
+function batteryModel(data, options) {
+  const value = data.percentage;
+  const critical = data.available && value <= options.thresholds.critical;
+  const low = data.available && value <= options.thresholds.low;
+  const zone = critical ? 'critical' : low ? 'low' : 'normal';
+  const state = !data.available ? 'unavailable' : data.state === 'full' ? 'full' :
+    data.state === 'charging' ? 'charging' : critical ? 'critical' : low ? 'low' :
+      data.state === 'discharging' ? 'normal' : 'unknown';
+  const refreshMinutes = state === 'charging' ? 5 : state === 'critical' || state === 'low' ? 10 : 15;
+  const depleted = data.available ? 100 - value : null;
+  const target = options.chargeTarget.enabled && data.available ? options.chargeTarget.percentage : null;
+  return {
+    ...data, value, critical, low, zone, semanticState: state, status: stateLabels[state],
+    icon: stateIcons[state], refreshMinutes, depleted, target,
+    targetDifference: target === null ? null : Math.max(0, target - value),
+    color: options.colorMode === 'custom' ? options.color : options.colorMode === 'monochrome' ? original.white :
+      options.colorMode === 'instrument' && data.available ? stateColors[zone] : stateColors[state],
+  };
+}
+
+function segmentFraction(percentage, count, index, partial = true) {
+  if (percentage === null) return 0;
+  const exact = percentage * count / 100;
+  return Math.min(1, Math.max(0, (partial ? exact : Math.floor(exact)) - index));
+}
+function ringActiveCount(percentage, count) {
+  return percentage === null ? 0 : percentage === 100 ? count : Math.min(count - 1, Math.round(percentage * count / 100));
+}
+function matrixCells(cols, pattern) {
+  const rows = 100 / cols;
+  return Array.from({ length: 100 }, (_, i) => {
+    const row = Math.floor(i / cols);
+    const col = i % cols;
+    if (pattern === 'vertical') return { x: Math.floor(i / rows), y: i % rows };
+    if (pattern === 'reverse') return { x: cols - col - 1, y: rows - row - 1 };
+    return { x: pattern === 'serpentine' && row % 2 ? cols - col - 1 : col, y: row };
+  });
+}
+function needlePoint(cx, cy, radius, percentage) {
+  const angle = Math.PI * (1 - percentage / 100);
+  return { x: cx + radius * Math.cos(angle), y: cy - radius * Math.sin(angle) };
+}
+module.exports = { batteryReading, getBatteryData, batteryModel, segmentFraction, ringActiveCount, matrixCells,
+  needlePoint, stateColors };
+},
+"battery/face": function (module, require) {
+const { drawing } = require("clock/drawing");
+const { glyphs } = require("clock/font");
+const { original } = require("battery/config");
+const { icons } = require("battery/icons");
+const { segmentFraction, ringActiveCount, matrixCells, needlePoint, stateColors } = require("battery/model");
+
+const outlines = { instrument: '#555555', battery: '#777777' };
+const dash = ['000', '000', '000', '111', '000', '000', '000'];
+
+function renderBattery(o, m, width, height, density = 2) {
+  const reserved = !m.available || o.showLastUpdated;
+  const d = drawing({ ...o, color: m.color }, width, reserved ? height * 0.89 : height, density);
+  const { rectangle, led, rule, physicalPixel } = d;
+  const pure = o.pureDisplay && m.available;
+  const head = o.showHeader && !pure;
+  const foot = o.showFooter && !pure;
+  const pct = m.available ? m.value + '%' : '--%';
+  const ink = o.colorMode === 'custom' ? m.color : original.white;
+  const pulse = (x, y, w, h, level, color = m.color, multiplier = 1) =>
+    led(x, y, w, h, level, Math.min(w, h) * o.roundness, color, o.glow * (o.reduceDenseGridGlow ? multiplier : 1));
+  const label = (value, x, y, w, size = 9, align = 'left', color = original.secondary) =>
+    d.label(value, x, y, w, size, align, color);
+  const light = (value, x, y, w, size = 10, align = 'left', color = ink) => label(value, x, y, w, size, align, color);
+  const status = (x, y, w, align = 'left') => {
+    if (o.showStatus && m.available && !pure) label(m.status, x, y, w, 9, align,
+      o.colorMode === 'monochrome' ? original.white : m.color === original.white ? original.secondary : m.color);
+  };
+  const availableLabel = (text, x, y, w, size, align) => {
+    if (m.available) label(text, x, y, w, size, align);
+  };
+
+  function number(x, y, w, h, preferred, color = m.color, size = 20) {
+    if (!o.showPercentage) return;
+    const digits = m.available ? String(m.value) : '--';
+    const bitmaps = Array.from(digits, char => glyphs[char] || dash);
+    const widths = bitmaps.map(rows => (rows[0].length - 1) * 1.24 + 1);
+    const units = widths.reduce((a, b) => a + b, 0) + (widths.length - 1) * 1.48;
+    const sign = Math.min(size, w * 0.22);
+    const dot = Math.min(preferred, (w - sign - 3) / units, h / 8.44);
+    const top = y + (h - 8.44 * dot) / 2;
+    let px = x + (w - units * dot - sign - 3) / 2;
+    bitmaps.forEach((rows, i) => {
+      rows.forEach((row, r) => Array.from(row).forEach((on, c) =>
+        pulse(px + c * 1.24 * dot, top + r * 1.24 * dot, dot, dot, Number(on), color)));
+      px += (widths[i] + 1.48) * dot;
+    });
+    light('%', px + 3 - dot * 1.48, top + 4.4 * dot, sign, sign, 'center', color);
+  }
+
+  function icon(key, x, y, span) {
+    const dot = span / 10.92;
+    (icons[key] || icons.unavailable).forEach((row, r) => Array.from(row).forEach((on, c) =>
+      pulse(x + c * dot * 1.24, y + r * dot * 1.24, dot, dot, Number(on))));
+  }
+
+  function meter(x, y, w, h, fill, vertical = false, color = m.color, glow = 0.45) {
+    if (o.showInactivePixels) rectangle(x, y, w, h, original.inactive, 1, o.roundness * Math.min(w, h));
+    if (fill <= 0) return;
+    const ww = vertical ? w : w * fill;
+    const hh = vertical ? h * fill : h;
+    const yy = y + h - hh;
+    // Overlay shapes preserve fractional widths without replacing the inactive remainder.
+    const opacity = o.glow * (o.reduceDenseGridGlow ? glow : 1);
+    if (opacity > 0) rectangle(x - 0.35, yy - 0.35, ww + 0.7, hh + 0.7, color, opacity * 0.28, 0.8);
+    rectangle(x, yy, ww, hh, color, o.brightness, o.roundness * Math.min(w, h));
+  }
+  const fraction = (count, i) => segmentFraction(m.value, count, i, o.partialSegments);
+
+  function shell(x, y, w, h, radius) {
+    rectangle(x, y, w, h, outlines.battery, 1, radius);
+    rectangle(x + 1.35, y + 1.35, w - 2.7, h - 2.7, original.background, 1, radius - 1.1);
+  }
+  function battery(x, y, w, h, vertical) {
+    shell(x, y, w, h, vertical ? 8 : 6);
+    if (vertical) {
+      rectangle(x + (w - 22) / 2, y - 7, 22, 5, outlines.battery, 1, 1.5);
+      for (let i = 0; i < 10; i++) meter(x + 7, y + h - 8 - 6.9 - i * 8.9, w - 14, 6.9, fraction(10, i), true);
+    } else {
+      rectangle(x + w + 3, y + (h - 26) / 2, 5, 26, outlines.battery, 1, 2);
+      for (let i = 0; i < 10; i++) meter(x + 7 + i * 6.8, y + 7, 5.2, 52, fraction(10, i));
+    }
+  }
+
+  function cells(cols, x, y, dx, dy, dot) {
+    matrixCells(cols, o.fillDirection).forEach(({ x: c, y: r }, i) =>
+      pulse(x + c * dx, y + r * dy, dot, dot, Number(m.available && i < m.value), m.color, 0.30));
+  }
+  function rings(cx, cy, outer, inner) {
+    for (const [count, radius, dot] of [[60, outer, 4], [40, inner, 3]]) {
+      const active = ringActiveCount(m.value, count);
+      for (let i = 0; i < count; i++) {
+        const angle = i * 2 * Math.PI / count - Math.PI / 2;
+        pulse(cx + radius * Math.cos(angle) - dot / 2, cy + radius * Math.sin(angle) - dot / 2,
+          dot, dot, Number(i < active), m.color, 0.25);
+      }
+    }
+  }
+
+  const targetText = m.target === null ? '' : m.targetDifference > 0 ? m.targetDifference + ' PT TO ' + m.target + '%' :
+    m.target + '% TARGET REACHED';
+  function target(x, y, w) {
+    if (m.target === null) return;
+    const point = x + w * m.target / 100;
+    rectangle(point - physicalPixel / 2, y, physicalPixel, 5, original.white);
+  }
+  const chosenIcon = !m.available ? 'unavailable' : o.adaptiveStateIcons ? m.icon : o.icon;
+  const condition = m.critical ? 'CRITICAL LEVEL' : m.low ? 'LOW BATTERY' : 'NORMAL RANGE';
+  const instrumentStatus = m.semanticState === 'unknown' ? m.status :
+    ['charging', 'full'].includes(m.semanticState) ? m.status : condition;
+
+  const layouts = {
+    power() {
+      if (head) { label('POWER / ' + m.deviceLabel, 20, 14, 190); status(188, 14, 130, 'right'); }
+      number(18, 36, 163, 86, 9.35, m.color, 26);
+      rule(199, 35, physicalPixel, 105);
+      battery(226, 48, 81, 66, false);
+      target(233, 40, 66);
+      if (foot) {
+        if (o.showDepletedPercentage && m.available) label(m.depleted + '% DEPLETED', 20, 133, 173);
+        label(targetText || 'CHARGE LEVEL', 203, 132, 117, 9, 'center');
+      }
+    },
+    reactor() {
+      if (head) label('ENERGY CORE / 01', 20, 13, 179);
+      rings(80, 85, 56, 44);
+      icon(m.available ? 'lightning' : 'unavailable', 60.6, 65.6, 38.8);
+      rule(153, 32, physicalPixel, 110);
+      number(169, 35, 146, 71, 7.58, m.color, 22);
+      if (foot) {
+        availableLabel('ENERGY AVAILABLE', 175, 110, 140);
+        status(175, 132, 140);
+      }
+    },
+    cell() {
+      if (head) {
+        label('100-CELL ENERGY MATRIX', 19, 13, 205);
+        if (o.showPercentage) light(pct, 239, 13, 79, 11, 'right');
+      }
+      cells(20, 19.5, pure ? 37 : 35, 15.1, pure ? 18 : 17.1, pure ? 13 : 12.18);
+      if (foot) {
+        rule(20, 123, 298);
+        if (m.available && o.showActiveCount) light(m.value + ' ACTIVE CELLS', 20, 133, 144, 9);
+        if (m.available && o.showInactiveCount) label(m.depleted + ' INACTIVE', 174, 133, 144, 9, 'right');
+        status(131, 144, 187, 'right');
+      }
+    },
+    voltage() {
+      if (head) {
+        label('SYSTEM / POWER MONITOR', 20, 14, 220);
+        if (o.showPercentage) light(pct, 245, 13, 73, 11, 'right');
+      }
+      for (let i = 0; i < 40; i++) {
+        const color = o.colorMode === 'instrument' ? stateColors[i * 2.5 < o.thresholds.critical ? 'critical' : i * 2.5 < o.thresholds.low ? 'low' : 'normal'] : m.color;
+        meter(20 + i * 7.5, 41, 5.5, 60, fraction(40, i), false, color);
+      }
+      if (m.available) {
+        const tick = 20 + 298 * m.displayFraction;
+        rectangle(tick - physicalPixel, 33, 2 * physicalPixel, 5, original.white);
+      }
+      target(20, 28, 298);
+      if (o.showScale) for (const p of [0, 25, 50, 75, 100]) {
+        const mark = 20 + 298 * p / 100;
+        label(p + '%', mark - 9, 114, 22, 8, 'center');
+        rectangle(mark, 103, physicalPixel, 4, outlines.instrument);
+      }
+      if (foot) {
+        label(targetText || 'BATTERY LEVEL', 20, 134, 166);
+        if (o.showCondition && o.showStatus) availableLabel(instrumentStatus, 170, 134, 148, 9, 'right');
+      }
+    },
+    dynamo() {
+      if (head) {
+        label('DYNAMO / ENERGY TRANSFER', 20, 14, 237);
+        pulse(313, 14, 6, 6, 1);
+      }
+      icon(chosenIcon, 23, 35, 91.59);
+      rule(134, 33, physicalPixel, 109);
+      status(152, 41, 166);
+      number(148, 56, 110, 54, 5.65, ink, 18);
+      if (foot) {
+        if (o.showPointsToFull && m.available) label(m.depleted + ' PT TO FULL', 232, 107, 86, 8, 'right');
+        if (m.target !== null) label(targetText, 152, 119, 166, 8, 'right');
+      }
+      for (let i = 0; i < 25; i++) meter(151 + i * 6.7, 134, 5.5, 9, fraction(25, i));
+      target(151, 128, 166);
+    },
+    reserve() {
+      if (head) label('ENERGY RESERVE / ' + m.deviceLabel, 20, 14, 260);
+      for (let i = 0; i < 51; i++) {
+        const point = needlePoint(89, 107, 64, i * 2);
+        pulse(point.x - 1.39, point.y - 1.39, 2.78, 2.78, Number(m.available && i * 2 <= m.value && m.value > 0),
+          m.color, 0.15);
+      }
+      if (o.showNeedle && m.available) {
+        const end = needlePoint(89, 107, 53, m.value);
+        for (let i = 0; i <= 65; i++) {
+          rectangle(88 + (end.x - 89) * i / 65, 106 + (end.y - 107) * i / 65, 2, 2, ink, 1, 0.8);
+        }
+        rectangle(85, 103, 8, 8, ink, 1, 4);
+      }
+      if (o.showScale) { label('0', 24, 116, 20, 7); label('100', 137, 116, 29, 7); }
+      rule(168, 35, physicalPixel, 105);
+      if (o.showPercentage) light(pct, 184, 45, 133, 42);
+      if (foot) {
+        label('CHARGE LEVEL', 25, 134, 129, 8, 'center');
+        availableLabel('ENERGY REMAINING', 186, 104, 132);
+        if (o.showCondition && o.showStatus) availableLabel(m.semanticState === 'normal' ? 'STATUS / NORMAL' : instrumentStatus, 186, 132, 132, 8);
+      }
+    },
+    'power-mini'() {
+      if (head) label('BATTERY / ' + m.deviceLabel, 14, 14, 130);
+      number(14, 32, 130, 73, 7.5, m.color, 20);
+      for (let i = 0; i < 20; i++) meter(14 + i * 6.5, 116, 5.2, 8, fraction(20, i));
+      if (foot) status(13, 135, 132, 'center');
+    },
+    core() {
+      rings(79, 79, pure ? 63 : 59, pure ? 51 : 49);
+      if (head) label('ENERGY', 45, 43, 68, 8, 'center');
+      if (!m.available) icon('unavailable', 61, 60, 36);
+      else if (!pure && o.centerMetric === 'lightning') icon('lightning', 59, 58, 40);
+      else if (!pure && o.centerMetric === 'percentage' && o.showPercentage) light(pct, 38, 62, 82, 31, 'center');
+      if (foot) {
+        if (o.showStatus) status(33, 100, 92, 'center');
+        else availableLabel('AVAILABLE', 43, 100, 72, 8, 'center');
+      }
+    },
+    'cell-mini'() {
+      if (head) {
+        label('ENERGY CELLS', 14, 12, 87);
+        if (o.showPercentage) light(pct, 103, 12, 41, 10, 'right');
+      }
+      cells(10, pure ? 14 : 21, pure ? 14 : 29, pure ? 13.3 : 12, pure ? 13.3 : 10.6, pure ? 10.2 : 8.55);
+      if (foot) availableLabel('100-PIXEL DISPLAY', 13, 138, 132, 8, 'center');
+    },
+    cartridge() {
+      battery(49, pure ? 32 : 23, 60, 103, true);
+      if (foot && o.showPercentage) light(pct, 26, 133, 106, 13, 'center');
+    },
+    bolt() {
+      icon(chosenIcon, pure ? 17 : 28.4, pure ? 17 : 15, pure ? 124 : 101.27);
+      if (foot) {
+        status(14, 133, 85);
+        if (o.showPercentage) light(pct, 95, 129, 49, 14, 'right');
+      }
+    },
+    stack() {
+      if (head) label('ENERGY / STACK', 14, 14, 130);
+      for (let i = 0; i < 10; i++) {
+        const w = 130 - i * 5;
+        meter((158 - w) / 2, 119 - i * (pure ? 10 : 9.5), w, pure ? 8.1 : 7.3, fraction(10, i), true, m.color, 0.35);
+      }
+      if (foot && m.available) {
+        if (o.showPercentage) light(pct, 14, 138, 56, 10);
+        label('AVAILABLE', 73, 139, 71, 8, 'right');
+      }
+    },
+  };
+  layouts[o.layout]();
+
+  if (reserved) {
+    const footer = drawing(o, width, height, density);
+    const w = o.family === 'small' ? 130 : 302;
+    if (!m.available) footer.label('DATA UNAVAILABLE', 14, 143, w, 8, 'center', original.dim);
+    else {
+      const time = new Date(m.sampledAt);
+      const value = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(time);
+      footer.label('SAMPLED ' + value, 14, 143, w, 8, 'center');
+    }
+    return [...d.commands(), ...footer.commands()];
+  }
+  return d.commands();
+}
+module.exports = { renderBattery };
+},
+"clock/drawing": function (module, require) {
+const { original, reference } = require("clock/config");
+
+function drawing(options, width, height, density) {
+  const [refWidth, refHeight] = reference[options.family];
+  const scale = Math.min(width / refWidth, height / refHeight);
+  const originX = (width - refWidth * scale) / 2;
+  const originY = (height - refHeight * scale) / 2;
+  const halos = [];
+  const cores = [];
+  const inactive = [];
+  const overlays = [];
+  const snap = value => Math.round(value * density) / density;
+  const physicalPixel = 1 / (density * scale);
+
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+    const left = snap(originX + x * scale);
+    const top = snap(originY + y * scale);
+    layer.push({
+      type: 'rect', x: left, y: top,
+      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
+      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
+      color, alpha, radius: radius * scale,
+    });
+  }
+
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (intensity === 0) {
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
+      return;
+    }
+    const brightness = intensity * options.brightness;
+    if (glow > 0) {
+      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
+        const spread = Math.min(w, h) * expansion;
+        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
+          color, glow * brightness * opacity, radius + spread);
+      }
+    }
+    shape(cores, x, y, w, h, color, brightness, radius);
+  }
+
+  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color,
+    });
+  }
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, original.divider);
+  }
+
+  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
+  const rectangle = (...args) => shape(overlays, ...args);
+  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
+}
+
+module.exports = { drawing };
+},
+"clock/font": function (module, require) {
+const glyphs = {
+  '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
+  '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
+  '2': '01110/10001/00001/00010/00100/01000/11111'.split('/'),
+  '3': '11110/00001/00001/01110/00001/00001/11110'.split('/'),
+  '4': '00010/00110/01010/10010/11111/00010/00010'.split('/'),
+  '5': '11111/10000/11110/00001/00001/10001/01110'.split('/'),
+  '6': '01110/10000/10000/11110/10001/10001/01110'.split('/'),
+  '7': '11111/00001/00010/00100/01000/01000/01000'.split('/'),
+  '8': '01110/10001/10001/01110/10001/10001/01110'.split('/'),
+  '9': '01110/10001/10001/01111/00001/00001/01110'.split('/'),
+  'P': '11110/10001/10001/11110/10000/10000/10000'.split('/'),
+  'A': '01110/10001/10001/11111/10001/10001/10001'.split('/'),
+  'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
+};
+
+module.exports = { glyphs };
+},
+"battery/icons": function (module, require) {
+const icons = {
+  'battery': '000000000/000111000/000111000/011111110/010000010/010000010/010000010/010000010/011111110'.split('/'),
+  'lightning': '000011000/000111000/001110000/011100000/111111110/000111000/001110000/011100000/011000000'.split('/'),
+  'full': '000000000/000000001/000000011/000000110/100001100/110011000/011110000/001100000/000000000'.split('/'),
+  'low-battery': '000000000/000111000/000111000/011111110/010000010/010000010/010000010/011111110/011111110'.split('/'),
+  'power-saving': '000000110/000011100/000110100/001100100/011001000/010010000/011100000/001000000/010000000'.split('/'),
+  'plug': '001000100/001000100/001000100/011111110/010000010/011111110/000010000/000010000/000011100'.split('/'),
+  'power': '000010000/000010000/010010010/100010001/100000001/100000001/100000001/010000010/001111100'.split('/'),
+  'unavailable': '001111100/010000010/000000010/000000100/000011000/000010000/000000000/000010000/000000000'.split('/'),
+  'warning': '000010000/000101000/001010100/001010100/010010010/010000010/100010001/100000001/111111111'.split('/'),
+};
+
+module.exports = { icons };
+}
+};
+const cache = Object.create(null);
+function load(id) {
+  if (!cache[id]) {
+    const module = { exports: {} };
+    modules[id](module, load);
+    cache[id] = module;
+  }
+  return cache[id].exports;
+}
+return load("battery/studio");
+})();</script>
+</body>
+</html>
