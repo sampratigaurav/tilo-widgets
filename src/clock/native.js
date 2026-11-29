@@ -39,7 +39,7 @@ function imageFor(face, w, h) {
   for (const item of face) {
     const rect = new Rect(item.x, item.y, item.w, item.h);
     if (item.type === 'text') {
-      canvas.setFont(Font.regularMonospacedSystemFont(item.size));
+      canvas.setFont(item.font === 'system' ? Font.systemFont(item.size) : Font.regularMonospacedSystemFont(item.size));
       canvas.setTextColor(new Color(item.color));
       if (item.align === 'right') canvas.setTextAlignedRight();
       else if (item.align === 'center') canvas.setTextAlignedCenter();

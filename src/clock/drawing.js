@@ -39,12 +39,12 @@ function drawing(options, width, height, density) {
     shape(cores, x, y, w, h, color, brightness, radius);
   }
 
-  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary) {
+  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary, fontStyle) {
     if (!text) return;
     const font = Math.min(size, w / (text.length * 0.63));
     overlays.push({
       type: 'text', text, x: originX + x * scale, y: originY + y * scale,
-      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
     });
   }
 
