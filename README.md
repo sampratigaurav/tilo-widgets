@@ -19,6 +19,10 @@ Stage 3.1 adds eight clock layouts for Small and Medium. Use the [standalone Ori
 
 Stage 3.2 adds ten Small and Medium weather layouts. Get the [standalone Original Weather script](dist/Tilo-Weather.js), open the [offline Weather Studio](dist/Weather-Studio.html), or read the [Original Weather guide](docs/original-weather.md). This candidate uses Open-Meteo for non-commercial testing.
 
+## Original Year
+
+Stage 3.3 adds twelve offline Small and Medium calendar-year layouts. Get the [standalone Original Year script](dist/Tilo-Year.js), open the [Year Studio](dist/Year-Studio.html), or read the [Original Year guide](docs/original-year.md). The Phase 1 Year Progress script remains in the table above.
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
