@@ -1,0 +1,1472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilo Moon Studio</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#101010;color:#fff}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1100px;margin:auto;padding:44px 24px 64px}
+h1{margin:0 0 28px;font-size:clamp(32px,5vw,50px);letter-spacing:-.055em}
+p.gallery-note{margin:0 0 12px}h2{font-size:22px;letter-spacing:-.03em;margin:28px 0 14px}
+header{display:flex;align-items:baseline;gap:18px}
+.wordmark{font-size:26px;font-weight:800;letter-spacing:-.08em;color:#c7b5ff}
+.workspace{display:grid;grid-template-columns:1.12fr 1fr;gap:22px}
+.stage{display:grid;align-items:center;justify-items:center;min-height:306px;padding:26px 15px;background:#242424;border-radius:24px}
+canvas{display:block;max-width:100%;height:auto;background:#000;border-radius:20px}
+#preview{width:min(100%,var(--display-width))}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;background:#181818;border:1px solid #333;border-radius:24px;padding:17px}
+label{display:grid;gap:4px;font-size:13px;color:#e0e0e0;min-width:0}
+label.toggle{display:flex;align-items:center;gap:7px}
+label[hidden]{display:none}
+select,input:not([type=checkbox]),textarea{width:100%;min-width:0;border:1px solid #484848;border-radius:8px;background:#242424;color:#fff;padding:8px;font:inherit}
+input[type=range]{padding:3px 0;accent-color:#c7b5ff}
+input[type=color]{height:35px;padding:3px}
+input[type=checkbox]{accent-color:#c7b5ff}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
+button{border:1px solid #595959;border-radius:8px;padding:8px 12px;background:#242424;color:#fff;font:inherit;cursor:pointer}
+button.primary{background:#c7b5ff;border-color:#c7b5ff;color:#101010;font-weight:650}
+button:hover{border-color:#fff}
+textarea{height:69px;resize:vertical;font-family:ui-monospace,monospace;font-size:12px}
+p{color:#bdbdbd;font-size:13px;margin:8px 0 0}
+#gallery{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}#gallery figure:nth-child(-n+8){grid-column:span 2}
+figure{margin:0;background:#242424;border-radius:16px;padding:10px;display:grid;gap:8px;place-items:center}
+figure canvas{width:min(100%,var(--card-width));border-radius:12px}
+figcaption{font-size:13px;color:#eee}
+#icons{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px}#icons canvas{width:56px}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}#gallery{grid-template-columns:repeat(2,minmax(0,1fr))}#gallery figure:nth-child(-n+8){grid-column:1 / -1}}
+</style>
+</head>
+<body>
+<main>
+<header><span class="wordmark">tilo.</span><h1>Moon Studio</h1></header>
+<div class="workspace">
+<div>
+<div class="stage"><canvas id="preview" role="img"></canvas></div>
+<div class="actions"><button class="primary" id="copy">Copy configuration</button><button id="reset">Reset</button><span id="status" role="status"></span></div>
+<label>Widget parameter JSON<textarea id="output" readonly spellcheck="false"></textarea></label>
+<p>Simulated lunar age. The preview uses an idealized cycle. Paste the configuration into the matching Small or Medium Scriptable widget’s Parameter field.</p>
+</div>
+<form id="controls"></form>
+</div>
+<h2>Original collection</h2>
+<p class="gallery-note">Simulated sample at lunar age 10.2 days.</p>
+<div id="gallery"></div>
+<h2>Pixel icons</h2><div id="icons"></div>
+</main>
+<script>(function () {
+const modules = {
+"moon/studio": function (module, require) {
+const {configure,layouts,reference,original,editions,presets,resolutions,targets,moduleTypes,traversal} = require("moon/config");
+const {meanModel,meanLight,demoTime,curveSamples,LUNATION} = require("moon/model");
+const {render} = require("moon/face");
+const {icons} = require("moon/icons");
+
+const form=document.getElementById('controls');
+const preview=document.getElementById('preview');
+const output=document.getElementById('output');
+const status=document.getElementById('status');
+const fields={};
+const pretty=value=>String(value).split('-').map(part=>part.charAt(0).toUpperCase()+part.slice(1)).join(' ');
+const sliders={
+  age:[0,LUNATION,0.001],glow:[0,1,0.01],brightness:[0.2,1,0.01],roundness:[0,0.5,0.01],
+  rotation:[0,360,1],haloOpacity:[0,1,0.01],
+};
+const checks={
+  enableExperimentalResolutions:'Enable experimental resolution',fractionalEdges:'Fractional disk edges',
+  showNewMoonOutline:'New Moon outline',fractionalFill:'Fractional cell fill',showCurrentPosition:'Current position marker',
+  showEventMarkers:'Graph event labels',showPhaseLabels:'Phase labels',highlightCurrentPhase:'Highlight current phase',
+  adaptiveUnits:'Adaptive countdown units',showLeadingZeros:'Leading zeroes',showHeader:'Header',showFooter:'Footer',
+  showPhaseName:'Phase name',showIllumination:'Illumination',showLunarAge:'Lunar age',showProviderStatus:'Provider status',
+  showEstimateLabel:'Spell out estimate label',showInactivePixels:'Inactive LEDs',showBranding:'Tilo branding',pureDisplay:'Pure artwork',
+  allowFallback:'Allow mean-cycle fallback',
+};
+const modules=Array.from({length:4},(_,i)=>'module'+(i+1));
+function field(key,title,type,choices=[]){
+  const group=document.createElement('label'), label=document.createElement('span');
+  const el=document.createElement(type==='select'?'select':'input');
+  label.textContent=title;label.id='label-'+key;el.setAttribute('aria-labelledby',label.id);
+  if(type==='select')for(const value of choices)el.add(new Option(pretty(value),value));
+  else el.type=type;
+  if(type==='range')[el.min,el.max,el.step]=sliders[key];
+  if(type==='checkbox')group.className='toggle';
+  group.append(type==='checkbox'?el:label,type==='checkbox'?label:el);
+  form.append(group);fields[key]={el,label,group,title};
+}
+field('layout','Layout','select',Object.keys(layouts));
+field('age','Simulated lunar age','range');
+for(const [key,title,choices] of [
+  ['palette','LED edition',Object.keys(editions)],['preset','Illumination preset',Object.keys(presets)],
+  ['provider','Widget astronomy provider',['ephemeris','mean-cycle']],['resolution','Disk resolution',resolutions],
+  ['orientation','Disk orientation',['northern-style','southern-style','custom']],['shadowMode','Shadow',['matrix','earthshine','hidden']],
+  ['ringMode','Ring mode',['cycle','decorative','hidden']],['ringDirection','Ring direction',['clockwise','counterclockwise']],
+  ['eventTarget','Countdown target',Object.keys(targets)],['illuminationPrecision','Illumination decimals',[0,1]],
+  ['agePrecision','Age decimals',[0,1]],['cyclePrecision','Cycle decimals',[0,1]],['numericStyle','Numeric style',['monospace','matrix']],
+  ['fillDirection','Matrix traversal',traversal],['timeFormat','Event time format',['24h','12h']],
+  ['phaseArrangement','Phase arrangement',['row','grid']],
+])field(key,title,'select',choices);
+for(const key of ['glow','brightness','roundness','rotation','haloOpacity'])field(key,pretty(key.replace(/[A-Z]/g,m=>' '+m.toLowerCase())),'range');
+field('haloColor','Halo color','color');
+field('timezone','Event timezone','text');
+for(const [i,key] of modules.entries())field(key,'Observatory tile '+(i+1),'select',moduleTypes);
+for(const [key,title] of Object.entries(checks))field(key,title,'checkbox');
+
+const el=key=>fields[key].el;
+function set(key,value){if(el(key).type==='checkbox')el(key).checked=value;else el(key).value=value??'';}
+function defaults(layout,reset){
+  const o=configure(layout);
+  for(const [key,value] of Object.entries(o))if(key in fields)set(key,value);
+  modules.forEach((key,i)=>set(key,o.modules[i]));
+  if(reset)set('age',10.2);
+}
+function paint(canvas,o,m){
+  const [w,h]=reference[o.family],scale=3;
+  canvas.width=w*scale;canvas.height=h*scale;canvas.style.aspectRatio=w+' / '+h;
+  canvas.setAttribute('aria-label',pretty(o.layout)+' simulated lunar preview');
+  const ctx=canvas.getContext('2d');ctx.scale(scale,scale);ctx.fillStyle=original.background;ctx.fillRect(0,0,w,h);
+  for(const item of render(o,m,w,h,scale)){
+    ctx.fillStyle=item.color;ctx.globalAlpha=item.type==='rect'?item.alpha:1;
+    if(item.type==='rect'){
+      ctx.beginPath();ctx.roundRect(item.x,item.y,item.w,item.h,Math.min(item.radius,item.w/2,item.h/2));ctx.fill();
+    }else{
+      ctx.font=item.size+'px ui-monospace, monospace';ctx.textAlign=item.align;ctx.textBaseline='top';
+      const offset=item.align==='center'?item.w/2:item.align==='right'?item.w:0;
+      ctx.fillText(item.text,item.x+offset,item.y+0.13*item.size,item.w);
+    }
+  }
+}
+function simulation(o,age,gallery){
+  const m=meanModel(demoTime(age),!gallery);
+  if(gallery)m.metadata.estimated=false;
+  if(o.layout==='lunation')m.curve=curveSamples(m.cycle.previousNewMoonMs,m.cycle.nextNewMoonMs,121,(_,p)=>meanLight(p));
+  return m;
+}
+function update(){
+  const raw={};
+  const numeric=['resolution','agePrecision','cyclePrecision','illuminationPrecision'];
+  for(const [key,{el}] of Object.entries(fields)){
+    if(key==='age'||modules.includes(key))continue;
+    raw[key]=el.type==='checkbox'?el.checked:key in sliders||numeric.includes(key)?Number(el.value):el.value.trim();
+  }
+  if(raw.layout==='observatory')raw.modules=modules.map(key=>el(key).value);
+  const o=configure(raw), spec=layouts[o.layout];
+  const is=(...keys)=>keys.includes(o.layout);
+  const ring=is('luna','luna-mini','orbital','orbit-mini','eclipse','halo');
+  const event=is('selene','full-moon','observatory'), phases=is('phases','phase-mini');
+  const show={
+    resolution:!!spec.disk,enableExperimentalResolutions:!!spec.disk,orientation:!!spec.disk,
+    rotation:!!spec.disk&&o.orientation==='custom',shadowMode:!!spec.disk,fractionalEdges:!!spec.disk,
+    showNewMoonOutline:!!spec.disk&&o.shadowMode==='hidden',ringMode:ring,ringDirection:ring&&o.ringMode!=='hidden',
+    haloColor:ring&&(o.ringMode==='decorative'||is('eclipse')),haloOpacity:ring&&o.ringMode==='decorative',
+    eventTarget:is('selene','full-moon'),fillDirection:is('monolith'),pureDisplay:spec.pure,
+    timezone:event,timeFormat:event,adaptiveUnits:event,showLeadingZeros:event,
+    showPhaseLabels:phases,highlightCurrentPhase:phases,phaseArrangement:is('phases'),showEventMarkers:is('lunation'),
+    showCurrentPosition:ring||is('lunation','lunar-age'),allowFallback:o.provider==='ephemeris',
+  };
+  for(const key of modules)show[key]=is('observatory');
+  for(const [key,on] of Object.entries(show))fields[key].group.hidden=!on;
+  for(const option of el('resolution').options)option.disabled=+option.value===41&&!o.enableExperimentalResolutions;
+  for(const [key] of Object.entries(sliders)){
+    const value=Number(el(key).value);
+    fields[key].label.textContent=fields[key].title+' · '+(key==='age'?value.toFixed(2)+' d':key==='rotation'?value+'°':Math.round(value*100)+'%');
+  }
+  paint(preview,o,simulation(o,Number(el('age').value),false));
+  preview.style.setProperty('--display-width',o.family==='small'?'249px':'470px');
+  for(const [key,on] of Object.entries(show))if(!on)delete raw[key];
+  if(spec.disk)raw.resolution=o.resolution;
+  output.value=JSON.stringify(raw);
+  status.textContent='';
+}
+function reset(){defaults('luna',true);update();}
+form.addEventListener('submit',event=>event.preventDefault());
+form.addEventListener('input',event=>{
+  if(event.target===el('layout'))defaults(el('layout').value,false);
+  if(event.target===el('preset')){const p=presets[el('preset').value];set('glow',p.glow);set('brightness',p.brightness);}
+  update();
+});
+document.getElementById('reset').addEventListener('click',reset);
+document.getElementById('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(output.value);status.textContent='Copied';}
+  catch{output.select();status.textContent=document.execCommand('copy')?'Copied':'Configuration selected';}
+});
+for(const [layout,spec] of Object.entries(layouts)){
+  const card=document.createElement('figure'),canvas=document.createElement('canvas'),label=document.createElement('figcaption');
+  label.textContent=pretty(layout);canvas.style.setProperty('--card-width',spec.family==='small'?'185px':'100%');
+  const o=configure({layout,timezone:'UTC',showProviderStatus:false});
+  paint(canvas,{...o,gallery:true},simulation(o,10.2,true));
+  card.append(canvas,label);document.getElementById('gallery').append(card);
+}
+for(const [name,map] of Object.entries(icons)){
+  const card=document.createElement('figure'),canvas=document.createElement('canvas'),label=document.createElement('figcaption');
+  label.textContent=pretty(name);canvas.width=canvas.height=108;
+  canvas.setAttribute('role','img');canvas.setAttribute('aria-label',label.textContent);
+  const ctx=canvas.getContext('2d');
+  map.forEach((row,y)=>[...row].forEach((v,x)=>{ctx.fillStyle=v==='1'?original.white:original.inactive;ctx.fillRect(9+x*10,9+y*10,8,8);}));
+  card.append(canvas,label);document.getElementById('icons').append(card);
+}
+reset();
+},
+"moon/config": function (module, require) {
+const {original, editions, presets, reference} = require("clock/config");
+const {traversal} = require("day/config");
+
+const targets = {'new-moon':0, 'first-quarter':90, 'full-moon':180, 'last-quarter':270};
+const accents = {'new-moon':'#888888', 'first-quarter':'#C7B5FF', 'full-moon':'#FFB45E', 'last-quarter':'#BEDCFF'};
+const moduleTypes = ['illumination','lunar-age','cycle-progress','next-full-moon','current-phase','next-new-moon',
+  'next-first-quarter','next-last-quarter','waxing-waning','phase-longitude','distance','lunation-duration'];
+const resolutions = [11,15,21,31,33,41];
+const families = {
+  medium: ['luna','orbital','phases','terminator','selene','eclipse','lunation','observatory'],
+  small: ['luna-mini','crescent','orbit-mini','phase-mini','full-moon','lunar-age','halo','monolith'],
+};
+const diskSizes = {luna:21, orbital:21, terminator:33, selene:21, eclipse:21, observatory:21,
+  'luna-mini':21,crescent:31,'orbit-mini':21,halo:21};
+const pureLayouts = ['luna','orbital','terminator','eclipse','lunation','luna-mini','crescent','orbit-mini','halo','monolith'];
+const layouts = Object.fromEntries(Object.entries(families).flatMap(([family,keys]) => keys.map((key,index) => [key,{
+  family, id:'TM-'+family[0].toUpperCase()+'0'+(index+1), disk:diskSizes[key], pure:pureLayouts.includes(key),
+  minutes:['terminator','crescent','halo'].includes(key)?60:['selene','observatory','full-moon'].includes(key)?15:30,
+}])));
+
+const has = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
+function configure(input, family) {
+  let p = input;
+  let setupError = false;
+  if (typeof p === 'string' && p.trim()) {
+    if (has(layouts,p.trim())) p = {layout:p.trim()};
+    else try {
+      p = JSON.parse(p);
+      setupError = !p || typeof p !== 'object' || Array.isArray(p);
+    } catch { p = {}; setupError = true; }
+  }
+  if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
+  const key = typeof p.layout === 'string' ? p.layout : p.layout?.selected;
+  family = has(families,family) ? family : has(layouts,key) ? layouts[key].family : 'medium';
+  const layout = has(layouts,key) && layouts[key].family === family ? key : families[family][0];
+  const spec = layouts[layout];
+  const a = {...p.appearance,...p.astronomy,...p.lunarDisk,...p.matrix,...p.formatting,...p.content,...p};
+  const pick = (v,values,fallback) => values.includes(v) ? v : fallback;
+  const flag = (v,fallback=true) => typeof v === 'boolean' ? v : fallback;
+  const num = (v,min,max,fallback) => Number.isFinite(v) ? Math.max(min,Math.min(max,v)) : fallback;
+  const hex = (v,fallback) => typeof v === 'string' && /^#[a-f0-9]{6}$/i.test(v) ? v : fallback;
+  const palette = pick(a.palette,Object.keys(editions),'white');
+  const preset = pick(a.preset,Object.keys(presets),'soft-glow');
+  const orientation = pick(a.orientation,['northern-style','southern-style','custom'],'northern-style');
+  const experimental = a.enableExperimentalResolutions === true;
+  const moduleSelection = a.modules ?? p.observatory?.modules;
+  const ringDefault = layout === 'halo' ? 'decorative' : ['eclipse','orbital','orbit-mini'].includes(layout) ? 'cycle' : 'hidden';
+  return {
+    family,layout,setupError,palette,preset,referenceSize:reference[family],color:editions[palette],
+    brightness:num(a.brightness,0.2,1,presets[preset].brightness),glow:num(a.glow??a.glowIntensity,0,1,presets[preset].glow),
+    roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,0.15),
+    provider:pick(a.provider,['ephemeris','mean-cycle'],'ephemeris'),allowFallback:flag(a.allowFallback),
+    resolution:spec.disk ? pick(a.resolution,experimental ? resolutions : resolutions.slice(0,-1),spec.disk) : null,
+    enableExperimentalResolutions:experimental,orientation,rotation:orientation==='custom'?num(a.rotation,0,360,0):orientation==='southern-style'?180:0,
+    shadowMode:pick(a.shadowMode,['matrix','earthshine','hidden'],layout==='crescent'?'hidden':'matrix'),
+    fractionalEdges:flag(a.fractionalEdges),showNewMoonOutline:flag(a.showNewMoonOutline,false),
+    fractionalFill:flag(a.fractionalFill),fillDirection:pick(a.fillDirection,traversal,'horizontal'),
+    ringMode:pick(a.ringMode??p.halo?.mode,['cycle','decorative','hidden'],ringDefault),
+    ringDirection:pick(a.ringDirection??p.orbit?.direction,['clockwise','counterclockwise'],'clockwise'),
+    haloColor:hex(a.haloColor??p.halo?.color,'#BEDCFF'),haloOpacity:num(a.haloOpacity??p.halo?.opacity,0,1,0.65),
+    showCurrentPosition:flag(a.showCurrentPosition??p.orbit?.showCurrentPosition??p.curve?.showCurrentPosition),
+    showEventMarkers:flag(a.showEventMarkers??p.curve?.showEventMarkers),
+    showPhaseLabels:flag(a.showPhaseLabels??p.phaseSequence?.showPhaseLabels),
+    highlightCurrentPhase:flag(a.highlightCurrentPhase??p.phaseSequence?.highlightCurrentPhase),
+    phaseArrangement:pick(a.phaseArrangement,['row','grid'],'row'),
+    eventTarget:pick(a.eventTarget??p.countdown?.target,Object.keys(targets),'full-moon'),
+    modules:moduleTypes.slice(0,4).map((fallback,i)=>pick(moduleSelection?.[i],moduleTypes,fallback)),
+    adaptiveUnits:flag(a.adaptiveUnits??p.countdown?.adaptiveUnits),showLeadingZeros:flag(a.showLeadingZeros??p.countdown?.showLeadingZeros),
+    illuminationPrecision:pick(a.illuminationPrecision,[0,1],0),agePrecision:pick(a.agePrecision,[0,1],1),
+    cyclePrecision:pick(a.cyclePrecision,[0,1],1),numericStyle:pick(a.numericStyle,['monospace','matrix'],'monospace'),
+    timezone:typeof a.timezone==='string'?a.timezone.slice(0,80):'device',
+    locale:typeof a.locale==='string' && a.locale!=='system'?a.locale.slice(0,30):undefined,
+    timeFormat:String(a.timeFormat).startsWith('12')?'12h':'24h',
+    showHeader:flag(a.showHeader),showFooter:flag(a.showFooter),showPhaseName:flag(a.showPhaseName),
+    showIllumination:flag(a.showIllumination),showLunarAge:flag(a.showLunarAge),showProviderStatus:flag(a.showProviderStatus),
+    showEstimateLabel:flag(a.showEstimateLabel),showInactivePixels:flag(a.showInactivePixels),
+    showBranding:flag(a.showBranding??p.branding?.visible,false),
+    pureDisplay:spec.pure && flag(a.pureDisplay,['crescent','halo'].includes(layout)),demo:a.demo===true,
+  };
+}
+module.exports = {configure,layouts,original,editions,presets,reference,resolutions,targets,accents,moduleTypes,traversal};
+},
+"clock/config": function (module, require) {
+const original = Object.freeze({
+  background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
+  secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
+  gap: 0.24, roundness: 0.15, segments: 60,
+});
+
+const editions = {
+  white: original.white, lavender: '#C7B5FF', 'ice-blue': '#BEDCFF',
+  phosphor: '#74FF98', amber: '#FFB45E', crimson: '#FF7373',
+};
+const presets = {
+  classic: { glow: 0, brightness: 1 },
+  'soft-glow': { glow: 0.45, brightness: 1 },
+  neon: { glow: 0.85, brightness: 1 },
+  night: { glow: 0.15, brightness: 0.45 },
+};
+const layouts = {
+  signature: { id: 'TC-M01', family: 'medium' },
+  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
+  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
+  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
+  stack: { id: 'TC-S01', family: 'small' },
+  compact: { id: 'TC-S02', family: 'small', showDate: true },
+  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
+  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
+};
+const defaultLayout = { small: 'stack', medium: 'signature' };
+const reference = { small: [158, 158], medium: [338, 158] };
+const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+function readParameter(value) {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  const text = value.trim();
+  if (owns(layouts, text)) return { layout: text };
+  try {
+    const result = JSON.parse(text);
+    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+  } catch {
+    return {};
+  }
+}
+
+function configure(input, widgetFamily) {
+  const value = readParameter(input);
+  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
+    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
+  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
+    ? value.layout : defaultLayout[family];
+  const defaults = layouts[layout];
+  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
+  const illumination = presets[preset];
+  const number = (key, fallback, min, max) => Number.isFinite(value[key])
+    ? Math.max(min, Math.min(max, value[key])) : fallback;
+  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
+  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
+    ? value[key].trim() : fallback;
+  return {
+    layout, family, preset,
+    edition: owns(editions, value.edition) ? value.edition : 'white',
+    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
+      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
+    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
+    timezone: zone('timezone', 'device'),
+    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
+    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
+    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
+    leadingZero: flag('leadingZero', true),
+    showAMPM: flag('showAMPM', true),
+    showDate: flag('showDate', defaults.showDate || false),
+    showTimezone: flag('showTimezone', defaults.showTimezone || false),
+    showInactivePixels: flag('showInactivePixels', true),
+    showRing: flag('showRing', true),
+    showCenterValue: flag('showCenterValue', true),
+    showModuleLabels: flag('showModuleLabels', true),
+    showOffsets: flag('showOffsets', true),
+    showCityNames: flag('showCityNames', true),
+    showTimeDifference: flag('showTimeDifference', true),
+    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
+    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
+      ? defaults.glow : illumination.glow, 0, 1),
+    brightness: number('brightness', illumination.brightness, 0.2, 1),
+    roundness: number('roundness', original.roundness, 0, 0.5),
+    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
+  };
+}
+
+module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+},
+"day/config": function (module, require) {
+const { original,editions,presets,reference }=require("clock/config");
+const families={medium:['continuum','meridian','hourglass','horizon','duality','awake','grid-144','pulse'],
+  small:['percent','orbit-mini','mosaic-mini','remaining','sand','awake-mini','stack','quadrant']};
+const pure=['meridian','hourglass','horizon','grid-144','pulse','orbit-mini','mosaic-mini','sand','stack','quadrant'];
+const matrices={'continuum':96,'grid-144':144,'mosaic-mini':96,'awake-mini':16};
+const layouts=Object.fromEntries(Object.entries(families).flatMap(([family,keys])=>keys.map((name,i)=>[
+  name,{family,id:'TD-'+family[0].toUpperCase()+'0'+(i+1),pure:pure.includes(name),matrix:matrices[name],
+    waking:['awake','awake-mini'].includes(name)},
+])));
+const traversal=['horizontal','vertical','serpentine','reverse','center-out','spiral'];
+const modes=['full-day','waking-hours','working-hours','custom'];
+const supported=[24,48,96,144,288,1440];
+const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+const object=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+
+function configure(input,family){
+  let p=input;
+  if(typeof p==='string'){
+    const k=p.trim();
+    if(own(layouts,k))p={layout:k};
+    else try{p=JSON.parse(k);}catch{p={};}
+  }
+  p=object(p);
+  const raw={...object(p.appearance),...object(p.matrix),...object(p.time),
+    ...object(p.progress),...object(p.duration),...object(p.horizon),...object(p.hourglass),...object(p.content),...p};
+  const requested=typeof p.layout==='string'?p.layout:object(p.layout).selected;
+  family=own(families,family)?family:own(layouts,requested)?layouts[requested].family:'medium';
+  const layout=own(layouts,requested)&&layouts[requested].family===family?requested:families[family][0];
+  const spec=layouts[layout];
+  const pick=(value,options,fallback)=>options.includes(value)?value:fallback;
+  const flag=(key,fallback=true)=>typeof raw[key]==='boolean'?raw[key]:fallback;
+  const number=(value,min,max,fallback)=>Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
+  const text=(key,fallback)=>typeof raw[key]==='string'?raw[key].trim().slice(0,80):fallback;
+  const preset=own(presets,raw.preset)?raw.preset:'soft-glow';
+  const palette=own(editions,raw.palette)?raw.palette:'white';
+  const mode=pick(raw.timeMode??raw.mode,modes,spec.waking?'waking-hours':'full-day');
+  const resolution=spec.matrix&&spec.matrix!==16&&supported.includes(raw.resolution)&&
+    (raw.resolution!==288||family==='medium')&&
+    (raw.resolution!==1440||family==='medium'&&raw.enableExperimentalResolutions===true)?raw.resolution:spec.matrix||null;
+  const choices=layout==='awake-mini'?traversal.slice(0,4):traversal;
+  return {
+    layout,family,palette,preset,color:editions[palette],referenceSize:reference[family],mode,
+    timezone:text('timezone','device')||'device',locale:'en-GB',
+    timeFormat:String(raw.timeFormat).startsWith('12')?'12h':'24h',
+    wakeTime:text('wakeTime','07:00'),bedTime:text('bedTime','23:00'),
+    workStart:text('workStart','09:00'),workEnd:text('workEnd','18:00'),
+    customStart:text('customStart','09:00'),customEnd:text('customEnd','21:00'),
+    overnightGapState:pick(raw.overnightGapState,['complete','waiting'],'complete'),
+    showNextWindowStart:flag('showNextWindowStart'),
+    direction:pick(raw.direction,['elapsed','remaining'],'elapsed'),
+    resolution,enableExperimentalResolutions:flag('enableExperimentalResolutions',false),
+    fillDirection:pick(raw.fillDirection,choices,'horizontal'),
+    percentagePrecision:pick(raw.percentagePrecision,[0,1],spec.waking?1:0),
+    fractionalFill:flag('fractionalFill'),showCurrentInterval:flag('showCurrentInterval'),
+    adaptiveUnits:flag('adaptiveUnits'),showLeadingZeros:flag('showLeadingZeros'),
+    showMinutes:flag('showMinutes'),showInactivePixels:flag('showInactivePixels'),
+    orbitDirection:pick(raw.orbitDirection??object(p.orbit).direction,['clockwise','counterclockwise'],'clockwise'),
+    barDirection:pick(raw.barDirection,['forward','reverse'],'forward'),
+    stackDirection:pick(raw.stackDirection,['bottom-up','top-down'],'bottom-up'),
+    showCenterMetric:flag('showCenterMetric',object(p.orbit).showCenterMetric!==false),
+    showNeckPixel:flag('showNeckPixel'),showAxisLabels:flag('showAxisLabels'),
+    showArcGuide:flag('showArcGuide'),continuousPositionMarker:flag('continuousPositionMarker'),
+    showCurrentPhase:flag('showCurrentPhase',object(p.phases).showCurrentPhase!==false),
+    useEqualCustomWindowPhases:flag('useEqualCustomWindowPhases',object(p.phases).useEqualCustomWindowPhases!==false),
+    phases:Array.isArray(raw.phaseDefinitions)?raw.phaseDefinitions:Array.isArray(p.phases)?p.phases:object(p.phases).definitions,
+    glow:number(raw.glow??raw.glowIntensity,0,1,presets[preset].glow),
+    brightness:number(raw.brightness,0.2,1,presets[preset].brightness),
+    roundness:number(raw.roundness??raw.cornerRadiusRatio,0,0.5,0.15),
+    showHeader:flag('showHeader'),showFooter:flag('showFooter'),showCurrentTime:flag('showCurrentTime'),
+    showElapsedTime:flag('showElapsedTime'),showRemainingTime:flag('showRemainingTime'),
+    showPercentage:flag('showPercentage'),showIntervalCount:flag('showIntervalCount'),
+    showIntervalDuration:flag('showIntervalDuration'),pureDisplay:spec.pure&&flag('pureDisplay',false),
+    brandTiles:layout==='quadrant'&&flag('brandTiles',false),demo:raw.demo===true,
+  };
+}
+module.exports={configure,layouts,original,editions,presets,reference,modes,traversal,supported};
+},
+"moon/model": function (module, require) {
+const {targets,layouts} = require("moon/config");
+const {clamp} = require("calendar/engine");
+
+const DAY = 86400000;
+const LUNATION = 29.530588;
+const EPOCH = Date.parse('2024-04-08T18:21:00Z'); // U.S. Naval Observatory, UTC.
+const REACHED = 60000;
+const phaseNames = ['new-moon','waxing-crescent','first-quarter','waxing-gibbous','full-moon','waning-gibbous','last-quarter','waning-crescent'];
+const mod = (value,period) => ((value%period)+period)%period;
+const meanLight = p => (1-Math.cos(2*Math.PI*p))/2;
+const demoTime = age => EPOCH+Math.round(age*DAY);
+
+function classify(value) {
+  const longitudeDeg = mod(value,360);
+  const index = Math.floor((longitudeDeg+22.5)/45)%8;
+  return {longitudeDeg,index,name:phaseNames[index],waxing:longitudeDeg>0&&longitudeDeg<180,waning:longitudeDeg>180};
+}
+function cycleAt(now,previous,next) {
+  if (![now,previous,next].every(Number.isFinite)||now<previous||now>=next) throw Error('Invalid lunar boundaries');
+  return {ageDays:(now-previous)/DAY,durationDays:(next-previous)/DAY,progress:(now-previous)/(next-previous),
+    previousNewMoonMs:previous,nextNewMoonMs:next};
+}
+function eventAt(now,previous,next) {
+  if (![previous,next].every(Number.isFinite)||previous>now||now>=next) throw Error('Invalid event boundaries');
+  const reached = now-previous<REACHED;
+  return {previous,next,reached,timestamp:reached?previous:next,remaining:reached?0:next-now,progress:reached?1:clamp((now-previous)/(next-previous))};
+}
+function snapshot(now,provider,version,phase,cycle,events,distanceKm,boundary,illustrative) {
+  return {
+    widget:'moon',version:'1.0.0',provider,phase,cycle,events,physical:{distanceKm},
+    metadata:{estimated:provider==='mean-cycle',isIllustrative:illustrative,observerLocationRequired:false,
+      providerVersion:version,calculatedAtMs:now,available:{phase:true,cycle:true,events:true,distance:Number.isFinite(distanceKm)}},
+    categoryBoundary:boundary,
+  };
+}
+function meanModel(now,illustrative=false) {
+  if (!Number.isFinite(now)) throw Error('Invalid timestamp');
+  const length = LUNATION*DAY;
+  const index = Math.floor((now-EPOCH)/length);
+  const start = EPOCH+index*length;
+  const cycle = cycleAt(now,start,EPOCH+(index+1)*length);
+  const phase = {...classify(cycle.progress*360),illuminatedFraction:meanLight(cycle.progress)};
+  const events = Object.fromEntries(Object.entries(targets).map(([key,angle])=>{
+    const offset = angle/360;
+    const k = Math.floor((now-EPOCH)/length-offset);
+    let last = EPOCH+(k+offset)*length;
+    let next = EPOCH+(k+1+offset)*length;
+    if (last>now) { next=last; last-=length; }
+    if (next<=now) { last=next; next+=length; }
+    return [key,eventAt(now,last,next)];
+  }));
+  const angle = mod(phase.index*45+22.5-phase.longitudeDeg,360);
+  return snapshot(now,'mean-cycle','1',phase,cycle,events,null,now+angle/360*length,illustrative);
+}
+function unavailable(now) {
+  return {provider:'unavailable',phase:null,cycle:null,events:{},physical:{distanceKm:null},
+    metadata:{estimated:false,isIllustrative:false,observerLocationRequired:false,calculatedAtMs:now,
+      available:{phase:false,cycle:false,events:false,distance:false}}};
+}
+function countdown(ms,adaptive=true) {
+  if (!Number.isFinite(ms)) return {text:'UNAVAILABLE'};
+  if (ms<=0) return {text:'NOW'};
+  if (ms>=DAY || !adaptive) {
+    const hours = Math.ceil(ms/3600000);
+    return {value:Math.floor(hours/24),unit:'DAYS',secondary:hours%24,secondaryUnit:'H'};
+  }
+  const minutes = Math.ceil(ms/60000);
+  if (ms<3600000) return {value:minutes,unit:'MINUTES'};
+  return {value:Math.floor(minutes/60),unit:'HOURS',secondary:minutes%60,secondaryUnit:'M'};
+}
+function visibleTargets(o) {
+  if (['selene','full-moon'].includes(o.layout)) return [o.eventTarget];
+  return o.layout==='observatory' ? o.modules.filter(key=>key.startsWith('next-')).map(key=>key.slice(5)) : [];
+}
+function refreshDate(now,model,o) {
+  const times = [now+layouts[o.layout].minutes*60000,model.categoryBoundary,model.cycle?.nextNewMoonMs];
+  const visible = visibleTargets(o);
+  for (const [key,event] of Object.entries(model.events)) {
+    times.push(event.next);
+    if (event.reached && visible.includes(key)) times.push(event.previous+REACHED);
+    if (!event.reached && visible.includes(key) && event.remaining<=DAY) {
+      times.push(now+(event.remaining<=3600000?1:5)*60000);
+    }
+  }
+  return new Date(Math.ceil(Math.min(...times.filter(t=>Number.isFinite(t)&&t>now))));
+}
+function curveSamples(start,end,count,illumination) {
+  if (!(end>start)||!Number.isInteger(count)||count<2) throw Error('Invalid curve');
+  return Array.from({length:count},(_,i)=>{
+    const position = i/(count-1);
+    const timestamp = start+(end-start)*position;
+    return {position,timestamp,illumination:illumination(timestamp,position)};
+  });
+}
+module.exports = {DAY,LUNATION,EPOCH,REACHED,phaseNames,classify,cycleAt,eventAt,snapshot,meanModel,unavailable,
+  countdown,refreshDate,curveSamples,meanLight,demoTime};
+},
+"calendar/engine": function (module, require) {
+const { calendar,monthLengths } = require("year/calendar");
+const minute=60000;
+const day=1440*minute;
+const dateCode=(year,month,d)=>+new Date(Date.UTC(year,month-1,d));
+const key=value=>new Date(value).toISOString().slice(0,10);
+const clamp=value=>Math.max(0,Math.min(1,value));
+
+function clock(options, systemLocale) {
+  const language=(options.locale==='system'?systemLocale:options.locale)?.replace(/_/g,'-');
+  let timeZone;
+  let locale;
+  try { locale=new Intl.DateTimeFormat(language).resolvedOptions().locale; } catch { locale='en'; }
+  try { timeZone=new Intl.DateTimeFormat('en',{timeZone:options.timezone==='device'?undefined:options.timezone}).resolvedOptions().timeZone; }
+  catch { timeZone=new Intl.DateTimeFormat().resolvedOptions().timeZone; }
+  const fallback=options.timezone!=='device' && (()=>{try { new Intl.DateTimeFormat('en',{timeZone:options.timezone}); return false; } catch { return true; }})();
+  const fields=new Intl.DateTimeFormat('en-GB',{timeZone,calendar:'gregory',numberingSystem:'latn',
+    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const local=new Intl.DateTimeFormat(locale,{timeZone,calendar:'gregory',hour:'2-digit',minute:'2-digit',
+    hourCycle:options.timeFormat==='12h'?'h12':'h23'});
+  const fmt=(pattern,instant,zone=timeZone)=>new Intl.DateTimeFormat(locale,{timeZone:zone,calendar:'gregory',...pattern}).format(instant);
+  function parts(instant) {
+    const o=Object.fromEntries(fields.formatToParts(instant).map(entry=>[entry.type,entry.value]));
+    return {year:+o.year,month:+o.month,day:+o.day,hour:+o.hour%24,minute:+o.minute,second:+o.second};
+  }
+  const civil=(p)=>dateCode(p.year,p.month,p.day);
+  function stamp(instant) {
+    const p=parts(instant);
+    return civil(p)+(p.hour*60+p.minute)*minute+p.second*1000;
+  }
+  const offset=(instant)=>stamp(instant)-Math.floor(instant/1000)*1000;
+  function instant(civilTime) {
+    const offsets=[...new Set([-2,-1,0,1,2].map(index=>offset(civilTime+index*day)))];
+    const candidates=offsets.map(value=>civilTime-value).sort((a,b)=>a-b);
+    const exact=candidates.find(value=>stamp(value)===civilTime);
+    if(exact!==undefined)return exact;
+    // For a skipped local time, move forward by the DST gap.
+    return candidates.filter(value=>stamp(value)>civilTime).sort((a,b)=>stamp(a)-stamp(b))[0] ?? candidates.at(-1);
+  }
+  function gridRange(civilDay,startHour,endHour,interval) {
+    const left=civilDay+startHour*60*minute;
+    const right=civilDay+endHour*60*minute;
+    const lo=instant(left), hi=instant(right);
+    if(hi<=lo)return {lo,hi,slots:[]};
+    const slots=Array.from({length:Math.round((right-left)/(interval*minute))},(_,i)=>({
+      label:new Intl.DateTimeFormat(locale,{timeZone:'UTC',hour:'2-digit',minute:'2-digit',
+        hourCycle:options.timeFormat==='12h'?'h12':'h23'}).format(left+i*interval*minute),
+      spans:[], minutes:0,
+    }));
+    // Partition elapsed time at offset transitions, then intersect each wall-clock bucket.
+    let segmentStart=lo;
+    let active=offset(lo);
+    function catchSpans(from,to,z){
+      for(const [i,bucket] of slots.entries()){
+        const start=Math.max(from,left+i*interval*minute-z);
+        const end=Math.min(to,left+(i+1)*interval*minute-z);
+        if(end>start){bucket.minutes+=(end-start)/minute;bucket.spans.push({start,end});}
+      }
+    }
+    for(let probe=Math.min(hi,lo+60*minute);probe<=hi;probe=Math.min(hi,probe+60*minute)){
+      const next=offset(probe);
+      if(next!==active){
+        let loEdge=Math.floor((probe-60*minute)/1000);
+        let hiEdge=Math.ceil(probe/1000);
+        loEdge=Math.max(loEdge,Math.floor(segmentStart/1000));
+        while(hiEdge-loEdge>1){
+          const middle=Math.floor((hiEdge+loEdge)/2);
+          if(offset(middle*1000)===active)loEdge=middle;
+          else hiEdge=middle;
+        }
+        const boundary=hiEdge*1000;
+        catchSpans(segmentStart,boundary,active);
+        segmentStart=boundary;
+        active=next;
+      }
+      if(probe===hi)break;
+    }
+    catchSpans(segmentStart,hi,active);
+    return {lo,hi,slots};
+  }
+  return {timeZone,locale,fallback,parts,civil,stamp,instant,gridRange,
+    time:value=>local.format(value),fmt, civilLabel:(value,pattern)=>fmt(pattern,value,'UTC')};
+}
+
+function monthGrid(civil,weekStart) {
+  const date=new Date(civil);
+  const year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
+  const start=dateCode(year,month,1);
+  const length=monthLengths(year)[month-1];
+  const offset=(new Date(start).getUTCDay()+(weekStart==='monday'?6:0))%7;
+  const rows=Math.ceil((offset+length)/7);
+  return {start,end:start+length*day,length,rows,cells:Array.from({length:rows*7},(_,i)=>({
+    date:start+(i-offset)*day,day:i-offset+1,inside:i>=offset&&i<offset+length,row:Math.floor(i/7),column:i%7,
+  }))};
+}
+
+function occupied(events,start,end,options) {
+  const rows=events.filter(e=>(!options.excludeAllDayFromOccupancy||!e.allDay)&&(!options.excludeFreeEventsFromOccupancy||!e.free))
+    .map(e=>({start:Math.max(start,e.start),end:Math.min(end,e.end)})).filter(e=>e.end>e.start).sort((a,b)=>a.start-b.start);
+  let total=0;
+  let last=null;
+  for(const event of rows){
+    if(!last||event.start>last.end){
+      if(last)total+=last.end-last.start;
+      last=event;
+    }else last.end=Math.max(last.end,event.end);
+  }
+  return (total+(last?last.end-last.start:0))/minute;
+}
+function overlaps(e,start,end){return e.start<end&&(e.end>start||e.start===e.end&&e.start>=start);}
+function chooseEvent(events,now,horizon,preferOngoing){
+  const timed=events.filter(e=>!e.allDay&&e.start<horizon).sort((a,b)=>a.start-b.start||a.end-b.end);
+  const doing=timed.filter(e=>e.start<=now&&e.end>now);
+  if(preferOngoing&&doing.length)return {state:'ongoing',event:doing[0],additional:doing.length-1};
+  const event=timed.find(e=>e.start>now);
+  return event?{state:'upcoming',event,additional:0}:{state:'clear',event:null,additional:0};
+}
+function placeTracks(events,lo,hi,limit=Infinity){
+  const trackEnds=[];
+  const all=[];
+  const sorted=events.filter(e=>!e.allDay&&overlaps(e,lo,hi)).map(e=>({...e,from:Math.max(lo,e.start),to:Math.min(hi,e.end)}))
+    .sort((a,b)=>a.from-b.from||b.to-a.to);
+  let group=[];
+  let groupEnd=-Infinity;
+  const finish=()=>{for(const e of group)e.columns=trackEnds.length;};
+  for(const event of sorted){
+    if(event.from>=groupEnd){finish();group=[];trackEnds.length=0;groupEnd=-Infinity;}
+    let track=trackEnds.findIndex(end=>end<=event.from);
+    if(track<0)track=trackEnds.length;
+    trackEnds[track]=Math.max(event.from+1,event.to);
+    groupEnd=Math.max(groupEnd,trackEnds[track]);
+    const entry={...event,track,overlap:false};
+    for(const prior of group)if(prior.to>event.from&&event.to>prior.from){prior.overlap=true;entry.overlap=true;}
+    group.push(entry);
+    all.push(entry);
+  }
+  finish();
+  return {blocks:all.filter(e=>e.track<limit),overflow:all.filter(e=>e.track>=limit).length};
+}
+
+function refreshDate(now,c,model,enabled){
+  const layout=model.spec;
+  const cap=c.instant(model.today+day);
+  const interval=(enabled||layout.access==='required'||model.continuous)?now+layout.minutes*minute:Infinity;
+  const boundaries=enabled?model.events.flatMap(event=>[event.start,event.end]).filter(v=>v>now):[];
+  return new Date(Math.min(cap,interval,...boundaries));
+}
+function duration(amount){
+  if(amount==null)return '—';
+  const n=Math.max(0,Math.round(amount));
+  return n>=60?(Math.floor(n/60)+'H '+String(n%60).padStart(2,'0')+'M'):n+'M';
+}
+function modelFor(now,c,o,source,spec) {
+  const date=c.parts(now),today=c.civil(date),grid=monthGrid(today,o.weekStart);
+  const cal=calendar(date.year,date.month,date.day,o.weekStart);
+  const startWeek=today-cal.weekday*day;
+  const events=source.events || [];
+  const data=source.status==='available';
+  const bounds=t=>[c.instant(t),c.instant(t+day)];
+  function summary(t){
+    const [lo,hi]=bounds(t);
+    const list=events.filter(e=>overlaps(e,lo,hi));
+    return {date:t,lo,hi,events:list,count:data?list.length:null,occupied:data?occupied(list,lo,hi,o):null};
+  }
+  const current=summary(today);
+  const week=Array.from({length:7},(_,i)=>summary(startWeek+i*day));
+  const monthly=Array.from({length:grid.length},(_,i)=>summary(grid.start+i*day));
+  const window=(value,start=o.startHour,end=o.endHour)=>({lo:c.instant(value+start*60*minute),hi:c.instant(value+end*60*minute)});
+  const work=window(today);
+  const workingMinutes=(work.hi-work.lo)/minute;
+  const workingOccupied=data?occupied(events,work.lo,work.hi,o):null;
+  const horizon=c.instant(c.stamp(now)+o.upcomingHorizonDays*day);
+  const upcoming=chooseEvent(events,now,horizon,o.preferOngoingEvent);
+  const period=upcoming.event?Math.max(0,(upcoming.state==='ongoing'?upcoming.event.end-now:upcoming.event.start-now)/minute):null;
+  const progress=o.progressMode==='continuous'?clamp((now-c.instant(grid.start))/(c.instant(grid.end)-c.instant(grid.start))):date.day/grid.length;
+  const slotData=(civil,start,end,step)=>{
+    const {slots}=c.gridRange(civil,start,end,step);
+    return slots.map(slot=>({...slot,fraction:!data||slot.minutes===0?null:clamp(slot.spans.reduce((sum,span)=>
+      sum+occupied(events,span.start,span.end,o),0)/slot.minutes)}));
+  };
+  return {
+    now,c,date,today,grid,cal,source,data,events,current,week,monthly,work,workingMinutes,workingOccupied,upcoming,period,progress,
+    weekCount:data?new Set(week.flatMap(entry=>entry.events.map(e=>e.key))).size:null,
+    upcomingList:events.filter(e=>!e.allDay&&e.start>now&&e.start<horizon),
+    monthDays:data?monthly.filter(entry=>entry.count>0).length:null,
+    slotData,spec,continuous:o.progressMode==='continuous'&&['mosaic','mosaic-mini','orbit'].includes(o.layout),
+  };
+}
+module.exports={ clock,monthGrid,occupied,overlaps,chooseEvent,placeTracks,refreshDate,modelFor,duration,day,minute,key,clamp };
+},
+"year/calendar": function (module, require) {
+const dayMs = 86400000;
+const monthNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const leap = year => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+const monthLengths = year => [31, leap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+function utc(year, month, day) {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return +date;
+}
+
+function calendar(year, month, day, weekStart = 'monday') {
+  const lengths = monthLengths(year);
+  if (!Number.isInteger(year) || year < 1 || year > 9999 || !Number.isInteger(month) || month < 1 || month > 12 ||
+      !Number.isInteger(day) || day < 1 || day > lengths[month - 1]) {
+    throw new RangeError('Invalid Gregorian date');
+  }
+  const totalDays = leap(year) ? 366 : 365;
+  const completedDays = (utc(year, month, day) - utc(year, 1, 1)) / dayMs;
+  const firstWeekday = new Date(utc(year, 1, 1)).getUTCDay();
+  const offset = (firstWeekday + (weekStart === 'sunday' ? 0 : 6)) % 7;
+  const weekday = (completedDays + offset) % 7;
+  const current = utc(year, month, day);
+  const thursday = current + (3 - ((new Date(current).getUTCDay() + 6) % 7)) * dayMs;
+  const isoYear = new Date(thursday).getUTCFullYear();
+  const isoWeek = 1 + Math.floor((thursday - utc(isoYear, 1, 1)) / (7 * dayMs));
+  let start = 0;
+  const months = lengths.map((length, index) => {
+    const result = {
+      length, start, label: monthNames[index], active: index === month - 1,
+      fraction: Math.min(1, Math.max(0, (completedDays - start) / length)),
+    };
+    start += length;
+    return result;
+  });
+  return {
+    year, month, day, months, totalDays, completedDays, dayOfYear: completedDays + 1,
+    futureDays: totalDays - completedDays - 1, daysIncludingToday: totalDays - completedDays,
+    fraction: completedDays / totalDays, completedMonths: month - 1, isLeapYear: leap(year),
+    monthProgress: months[month - 1].fraction, weekStart, offset, weekday, isoWeek, isoYear,
+    weekColumns: Math.ceil((offset + totalDays) / 7),
+  };
+}
+
+function percentage(fraction, precision = 0) {
+  const factor = 10 ** precision;
+  const rounded = Math.max(0, Math.round(fraction * 100 * factor));
+  const value = Math.min(fraction < 1 ? 100 * factor - 1 : 100 * factor, rounded) / factor;
+  return value.toFixed(precision) + '%';
+}
+
+function yearAt(now, options) {
+  const local = () => [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  let formatter;
+  if (options.timezone !== 'device') {
+    try {
+      formatter = new Intl.DateTimeFormat('en-GB', {
+        timeZone: options.timezone, calendar: 'gregory', year: 'numeric', month: 'numeric', day: 'numeric',
+      });
+    } catch {
+      // Invalid fixed zones fall back to the device calendar.
+    }
+  }
+  const fieldsAt = instant => {
+    const fields = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
+    return [Number(fields.year), Number(fields.month), Number(fields.day)];
+  };
+  const model = calendar(...(formatter ? fieldsAt(now) : local()), options.weekStart);
+  const localMidnight = new Date(now);
+  localMidnight.setHours(24, 0, 0, 0);
+  let refresh = localMidnight;
+  if (formatter) {
+    const current = model.day + '/' + model.month + '/' + model.year;
+    const sameDay = instant => fieldsAt(instant).reverse().join('/') === current;
+    let left = +now;
+    let right = left + 3600000;
+    while (sameDay(right)) {
+      left = right;
+      right += 3600000;
+    }
+    while (right - left > 1) {
+      const middle = Math.floor((left + right) / 2);
+      if (sameDay(middle)) left = middle;
+      else right = middle;
+    }
+    refresh = new Date(right);
+  }
+  return { ...model, refresh, timezoneFallback: options.timezone !== 'device' && !formatter };
+}
+
+module.exports = { calendar, monthLengths, leap, percentage, yearAt };
+},
+"moon/face": function (module, require) {
+const {drawing} = require("clock/drawing");
+const {glyphs} = require("clock/font");
+const {order} = require("day/engine");
+const {clock} = require("calendar/engine");
+const {original,accents} = require("moon/config");
+const {phaseNames,countdown} = require("moon/model");
+const {diskCells,ringPoint,ringCells,rankFill} = require("moon/geometry");
+
+const ice='#BEDCFF', green='#74FF98', shadow='#151515', earth='#343B46', tile='#101010';
+const shortPhases=['NEW','WAX C','FIRST','WAX G','FULL','WAN G','LAST','WAN C'];
+const words = key => key.replace(/-/g,' ').toUpperCase();
+const phaseLabels = phaseNames.map(words);
+phaseLabels[2]='FIRST QUARTER';
+phaseLabels[6]='LAST QUARTER';
+const matrixSymbol = {'%':['11001','11010','00010','00100','01000','01011','10011'],
+  '.':['0','0','0','0','0','1','1'],D:['1110','1001','1001','1001','1001','1001','1110']};
+
+function render(o,m,width,height,density=2) {
+  const [W]=o.referenceSize;
+  const small=o.family==='small', margin=small?14:18;
+  const footer=m.provider==='unavailable'?'ASTRONOMY UNAVAILABLE':
+    [m.metadata.isIllustrative?'DEMO':'',m.metadata.estimated?(o.showEstimateLabel?'ESTIMATE':'EST.'):
+      m.provider==='ephemeris'&&o.showProviderStatus&&!o.pureDisplay?'EPHEMERIS':''].filter(Boolean).join(' / ');
+  const reserved=footer && !o.pureDisplay && (m.metadata.estimated||m.metadata.isIllustrative) ? 9 : 0;
+  const d=drawing(o,width,height*(158-reserved)/158,density);
+  const backdrop=drawing(o,width,height*(158-reserved)/158,density);
+  const {led,rule,rectangle}=d;
+  const head=o.showHeader&&!o.pureDisplay, foot=o.showFooter&&!o.pureDisplay;
+  const text=(value,x,y,w,size=8,align='left',color=original.secondary)=>d.label(value,x,y,w,size,align,color);
+  const hero=(value,x,y,w,size=24,align='left',color=o.color)=>text(value,x,y,w,size,align,color);
+  const current=o.color===green?original.white:green;
+  const title=label=>{if(head)text(label??'MOON / '+words(o.layout),margin,14,W-2*margin);};
+  const fill=(x,y,w,h,color=original.inactive,alpha=1,radius=0)=>rectangle(x,y,w,h,color,alpha,radius);
+  const pixel=(x,y,w,h,intensity=1,color=o.color,glow=0)=>{
+    if (intensity>0)led(x,y,w,h,intensity,o.roundness*Math.min(w,h),color,o.glow*glow);
+    else if(o.showInactivePixels)led(x,y,w,h,0);
+  };
+  const outline=(x,y,w,h,color)=>{
+    fill(x,y,w,0.65,color);fill(x,y+h-0.65,w,0.65,color);fill(x,y,0.65,h,color);fill(x+w-0.65,y,0.65,h,color);
+  };
+  if(m.provider==='unavailable'||o.setupError){
+    title();
+    hero(o.setupError?'CHECK PARAMETER':'UNAVAILABLE',margin,70,W-2*margin,17,'center',original.dim);
+    return d.commands();
+  }
+  const {phase,cycle,events}=m;
+  const phaseLabel=phaseLabels[phase.index], trend=phase.waxing?'WAXING':phase.waning?'WANING':phaseLabel;
+  const percent=(v,precision)=>(v*100).toFixed(precision)+'%';
+  const illumination=percent(phase.illuminatedFraction,o.illuminationPrecision);
+  const progress=percent(cycle.progress,o.cyclePrecision);
+  const age=cycle.ageDays.toFixed(o.agePrecision);
+  const length=cycle.durationDays.toFixed(o.agePrecision);
+  const pad=n=>o.showLeadingZeros?String(n).padStart(2,'0'):String(n);
+  function number(value,x,y,w,size,align='left',color=o.color) {
+    if(o.numericStyle!=='matrix'||!value||![...value].every(c=>glyphs[c]||matrixSymbol[c])) {
+      hero(value,x,y,w,size,align,color);
+      return;
+    }
+    const rows=[...value].map(c=>matrixSymbol[c]||glyphs[c]);
+    const count=rows.reduce((sum,g)=>sum+g[0].length+1,-1);
+    const pitch=Math.min(w/count,size*1.16/7), s=pitch/1.24;
+    let left=x+(align==='center'?(w-count*pitch)/2:align==='right'?w-count*pitch:0);
+    for(const bitmap of rows){
+      bitmap.forEach((row,j)=>[...row].forEach((v,i)=>pixel(left+i*pitch,y+j*pitch,s,s,+v,color,1)));
+      left+=(bitmap[0].length+1)*pitch;
+    }
+  }
+  function disk(cx,cy,extent,shadowMode=o.shadowMode,deep=false) {
+    const n=o.resolution, pitch=extent/n, s=pitch/1.24;
+    const mask=shadowMode==='earthshine'?earth:deep?shadow:original.inactive;
+    for(const {x,y,coverage,lightFraction} of diskCells(n,phase.illuminatedFraction,phase.waxing||!phase.waning,o.rotation,o.fractionalEdges)){
+      const left=cx+x*pitch-s/2, top=cy+y*pitch-s/2;
+      if (shadowMode!=='hidden'&&o.showInactivePixels) {
+        led(left,top,s,s,coverage,o.roundness*s,mask,0);
+      } else if (o.showNewMoonOutline&&phase.index===0&&Math.hypot(x,y)>(n-2.5)/2) {
+        led(left,top,s,s,coverage,o.roundness*s,original.inactive,0);
+      }
+      if(lightFraction)pixel(left,top,s,s,coverage*lightFraction,o.color,n>=31?0.3:0.65);
+    }
+  }
+  function ring(cx,cy,r,count,size,mode=o.ringMode,accent=false) {
+    if(mode==='hidden')return;
+    const decorative=mode==='decorative';
+    const color=decorative||accent?o.haloColor:o.color;
+    ringCells(count,o.ringDirection).forEach((point,i)=>{
+      const amount=decorative?o.haloOpacity:rankFill(cycle.progress,count,i);
+      pixel(cx+r*point.x-size/2,cy+r*point.y-size/2,size,size,o.fractionalFill||decorative?amount:Math.floor(amount),color,decorative?0.9:0.4);
+    });
+    if(!decorative&&o.showCurrentPosition){
+      const p=ringPoint(cycle.progress,o.ringDirection);
+      if(o.layout==='orbit-mini')outline(cx+r*p.x-size/2,cy+r*p.y-size/2,size,size,current);
+      else pixel(cx+r*p.x-size/2,cy+r*p.y-size/2,size,size,1,current,0.65);
+    }
+  }
+  function icon(name,cx,cy,span,color=o.color,glow=0.2) {
+    const index=phaseNames.indexOf(name);
+    const illumination=(1-Math.cos(index*Math.PI/4))/2;
+    const pitch=span/11,s=pitch/1.24;
+    for(const cell of diskCells(11,illumination,index<4,0,false)){
+      pixel(cx+cell.x*pitch-s/2,cy+cell.y*pitch-s/2,s,s,cell.lightFraction,color,glow);
+    }
+  }
+  function matrix(x,y,w,h,cols,rows,fraction,traversal='horizontal',color=o.color,mark=false) {
+    const dx=w/cols,dy=h/rows;
+    order(cols,rows,traversal).forEach(({x:i,y:j},rank)=>{
+      const left=x+i*dx,top=y+j*dy,cw=dx/1.18,ch=dy/1.16;
+      const amount=rankFill(fraction,cols*rows,rank);
+      const value=o.fractionalFill?amount:Math.floor(amount);
+      if(value<1)pixel(left,top,cw,ch,0);
+      if(value>0)pixel(left,top,cw*value,ch,1,color,0.3);
+      if(mark&&o.showCurrentPosition&&rank===Math.floor(fraction*cols*rows))outline(left,top,cw,ch,current);
+    });
+  }
+  function sequence(grid) {
+    const cols=grid?4:8, width=small?32:38;
+    const y0=grid?54:62, spacing=small?47:43;
+    const start=(W-width*cols)/2+width/2;
+    phaseNames.forEach((key,i)=>{
+      const cx=start+(i%cols)*width,cy=y0+Math.floor(i/cols)*spacing,selected=i===phase.index&&o.highlightCurrentPhase;
+      if(selected){backdrop.rectangle(cx-width/2+1,cy-25,width-2,grid?42:64,tile,1,4);outline(cx-width/2+1,cy-25,width-2,grid?42:64,current);}
+      icon(key,cx,cy-(grid?5:0),grid?23:27);
+      if(o.showPhaseLabels)text(grid?String(i+1).padStart(2,'0'):shortPhases[i],cx-width/2,cy+(grid?8:25),width,6,'center',selected?current:original.secondary);
+    });
+    if(foot&&o.showPhaseName)hero(phaseLabel,margin,132,W-2*margin,small?9:13,small?'center':'left');
+  }
+  const counter = key => countdown(events[key]?.remaining,o.adaptiveUnits);
+  const counterText = time => time.text??(pad(time.value)+(time.unit==='DAYS'?'D':time.unit==='HOURS'?'H':'M')+
+    (time.secondary===undefined?'':' '+pad(time.secondary)+time.secondaryUnit));
+  function metric(key) {
+    if(key.startsWith('next-')){
+      const event=key.slice(5);
+      const label=events[event]?.reached?words(event)+' REACHED':'NEXT '+words(event);
+      return [m.metadata.estimated||o.gallery?label+' / EST.':label,counterText(counter(event)),accents[event]];
+    }
+    const metrics={
+      illumination:['ILLUMINATION',illumination], 'lunar-age':['LUNAR AGE',age+'D'],
+      'cycle-progress':['CYCLE',progress], 'current-phase':['PHASE',phaseLabel],
+      'waxing-waning':['DIRECTION',trend], 'phase-longitude':['LONGITUDE',phase.longitudeDeg.toFixed(1)+'°'],
+      distance:['DISTANCE',Number.isFinite(m.physical.distanceKm)?Math.round(m.physical.distanceKm).toLocaleString('en-US')+' KM':'UNAVAILABLE'],
+      'lunation-duration':['LUNATION',length+'D'],
+    };
+    return metrics[key];
+  }
+  function eventStamp(key) {
+    const event=events[key];
+    if(!event)return '';
+    const c=clock({timezone:o.timezone,locale:o.locale,timeFormat:o.timeFormat});
+    const p=c.parts(event.timestamp);
+    return String(p.day).padStart(2,'0')+'/'+String(p.month).padStart(2,'0')+' '+c.time(event.timestamp);
+  }
+  function lunarNote(y) {
+    if(foot&&o.showPhaseName)hero(phaseLabel,14,y,130,9,'center');
+  }
+  function curve() {
+    const x=25,y=o.pureDisplay?22:34,w=295,h=o.pureDisplay?110:77,base=y+h;
+    for(let row=0;row<=4;row++)rule(x,y+row*h/4,w);
+    for(let i=0;i<=(m.curve?.length-1);i+=3){
+      const point=m.curve[i],lit=point.position<=cycle.progress;
+      pixel(x+point.position*w-2,base-point.illumination*h-2,4,4,lit?1:0,lit?o.color:original.inactive,0.25);
+    }
+    if(o.showCurrentPosition){
+      const px=x+cycle.progress*w,py=base-phase.illuminatedFraction*h;
+      fill(px-0.4,y-4,0.8,h+8,current,0.8);
+      fill(px-3.6,py-3.6,7.2,7.2,current,1,3.6);
+    }
+    if(foot&&o.showEventMarkers){
+      const full=events['full-moon'];
+      const event=full.previous>=cycle.previousNewMoonMs?full.previous:full.next;
+      const position=(event-cycle.previousNewMoonMs)/(cycle.nextNewMoonMs-cycle.previousNewMoonMs);
+      text('NEW',x-6,119,30,7);
+      text('FULL',x+w*Math.max(0.1,Math.min(0.9,position))-18,119,36,7,'center');
+      text('NEW',x+w-24,119,30,7,'right');
+    }
+  }
+  title(o.layout==='full-moon'?(events[o.eventTarget]?.reached?words(o.eventTarget)+' REACHED':'NEXT '+words(o.eventTarget)):undefined);
+  switch(o.layout){
+    case 'luna':
+      if(o.pureDisplay){disk(169,79,128);ring(169,79,69,60,3);break;}
+      disk(79,84,115);ring(79,84,61,60,2.4);
+      rule(151,32,0.5,105);
+      if(o.showPhaseName)text(phaseLabel,169,38,151,9,'left',ice);
+      if(o.showIllumination){number(illumination,167,58,151,37);text('ILLUMINATED',169,101,150);}
+      if(foot&&o.showLunarAge)hero('AGE / '+age+'D',169,126,151,11);
+      if(foot)text('LUNAR DISK',23,142,112,7,'center');
+      break;
+    case 'orbital':
+      disk(o.pureDisplay?169:82,o.pureDisplay?79:85,o.pureDisplay?75:58);
+      ring(o.pureDisplay?169:82,o.pureDisplay?79:85,o.pureDisplay?64:53,60,4);
+      if(!o.pureDisplay){
+        rule(153,33,0.5,104);
+        if(o.showLunarAge){text('LUNAR AGE',172,40,145);number(age+'D',171,55,145,25);}
+        text('CYCLE PROGRESS',172,95,145);number(progress,171,111,145,25);
+      }
+      break;
+    case 'phases': sequence(o.phaseArrangement==='grid'); break;
+    case 'terminator':
+      disk(169,79,o.pureDisplay?134:120);
+      if(foot){
+        const annotate=phase.illuminatedFraction>0.03&&phase.illuminatedFraction<0.97;
+        if(annotate){
+          text('SHADOW',18,36,101);rule(18,49,80);
+          for(let i=0;i<27;i++)rule(98+i,49+i*0.53,1,0.65);
+          rule(251,109,69);
+          for(let i=0;i<23;i++)rule(229+i,98+i*0.5,1,0.65);
+        }
+        if(o.showIllumination){text('ILLUMINATED',234,118,86,8,'right');hero(illumination,244,137,76,10,'right');}
+        if(o.showLunarAge)text(age+'D',18,137,92);
+      }
+      break;
+    case 'selene': {
+      disk(71,82,99);
+      const event=events[o.eventTarget];
+      const color=accents[o.eventTarget];
+      text(event?.reached?words(o.eventTarget)+' REACHED':'NEXT '+words(o.eventTarget),139,40,181,9);
+      hero(counterText(counter(o.eventTarget)),138,57,182,32,'left',color);
+      if(foot)text((m.metadata.estimated||o.gallery)?'ESTIMATED COUNTDOWN':eventStamp(o.eventTarget),139,100,180);
+      if(event)matrix(139,119,181,13,24,1,event.progress);
+      if(foot)text(words(o.eventTarget)+' CYCLE',18,141,114,7);
+      break;
+    }
+    case 'eclipse':
+      disk(169,79,111,o.shadowMode,true);ring(169,79,61,72,3.4,o.ringMode,true);
+      if(!o.pureDisplay){
+        if(o.showIllumination){number(illumination,18,67,79,19);text('ILLUMINATION',18,95,88);}
+        if(o.showLunarAge){number(age,244,67,76,19,'right');text('LUNAR AGE / D',235,95,85,8,'right');}
+      }
+      break;
+    case 'lunation':
+      curve();
+      if(foot){
+        if(o.showLunarAge)text('DAY '+age,18,138,127);
+        if(o.showIllumination)hero(illumination+' / '+trend,146,137,174,9,'right');
+      }
+      break;
+    case 'observatory':
+      disk(72,85,98);
+      if(foot&&o.showPhaseName)text(phaseLabel,18,143,108,7,'center',ice);
+      o.modules.forEach((key,i)=>{
+        const x=138+(i%2)*94,y=31+Math.floor(i/2)*52;
+        const [name,value,color]=metric(key);
+        fill(x,y,88,45,original.divider,1,5);fill(x+0.55,y+0.55,86.9,43.9,tile,1,4.5);
+        text(name,x+8,y+7,72,7);hero(value,x+8,y+19,72,17,'left',color);
+      });
+      break;
+    case 'luna-mini':
+      disk(79,o.pureDisplay?79:77,o.pureDisplay?130:103);ring(79,o.pureDisplay?79:77,o.pureDisplay?68:55,60,2.7);
+      lunarNote(133);
+      if(foot&&o.showIllumination)text(illumination+' ILLUMINATED',14,145,130,7,'center');
+      break;
+    case 'crescent':
+      disk(79,79,o.pureDisplay?133:112);
+      lunarNote(138);
+      break;
+    case 'orbit-mini':
+      disk(79,79,o.pureDisplay?70:65);ring(79,79,o.pureDisplay?64:55,60,4);
+      if(foot&&o.showLunarAge)text(age+' / '+length+' DAYS',14,142,130,9,'center');
+      break;
+    case 'phase-mini': sequence(true);break;
+    case 'full-moon': {
+      const time=counter(o.eventTarget),color=accents[o.eventTarget];
+      icon(o.eventTarget,120,46,39,color,0.6);
+      if(time.text)hero(time.text,14,55,130,24);
+      else {
+        number(pad(time.value),14,48,93,41);
+        text(time.unit,14,96,130,9);
+        if(time.secondary!==undefined)hero(pad(time.secondary)+time.secondaryUnit,14,111,115,19);
+      }
+      if(foot)text((m.metadata.estimated||o.gallery)?'EST. COUNTDOWN':eventStamp(o.eventTarget),14,140,130,8,'right',color);
+      break;
+    }
+    case 'lunar-age':
+      if(o.showLunarAge){number(age,14,43,130,39);text('DAYS SINCE NEW MOON',14,86,130,8);}
+      matrix(14,108,132,22,15,2,cycle.progress,'horizontal',o.color,true);
+      if(foot)text('CYCLE / '+progress,14,142,130);
+      break;
+    case 'halo':
+      disk(79,79,108,o.shadowMode,true);ring(79,79,65,72,3.4);
+      lunarNote(145);
+      break;
+    case 'monolith':
+      matrix(14,o.pureDisplay?15:31,132,o.pureDisplay?131:101,10,10,phase.illuminatedFraction,o.fillDirection);
+      if(foot&&o.showIllumination){text('ILLUMINATION',14,140,91);hero(illumination,100,137,44,12,'right');}
+      break;
+  }
+  if(footer || o.showBranding){
+    const status=drawing(o,width,height,density);
+    if(footer && (!o.pureDisplay || m.metadata.estimated || m.metadata.isIllustrative)){
+      // Artwork uses the margin for source status, leaving the central geometry unchanged.
+      const noteWidth=m.provider==='ephemeris'?W/2-margin:W-2*margin;
+      if(m.provider!=='ephemeris'||(head&&o.layout!=='full-moon')) {
+        status.label(footer,m.provider==='ephemeris'?W/2:margin,m.provider==='ephemeris'?14:148,
+          noteWidth,6,m.provider==='ephemeris'?'right':'center',original.secondary);
+      }
+    }
+    if(o.showBranding)status.label('tilo.',margin,148,32,6,'left',original.secondary);
+    return [...backdrop.commands(),...d.commands(),...status.commands()];
+  }
+  return [...backdrop.commands(),...d.commands()];
+}
+module.exports = {render};
+},
+"clock/drawing": function (module, require) {
+const { original, reference } = require("clock/config");
+
+function drawing(options, width, height, density) {
+  const [refWidth, refHeight] = options.referenceSize || reference[options.family];
+  const scale = Math.min(width / refWidth, height / refHeight);
+  const originX = (width - refWidth * scale) / 2;
+  const originY = (height - refHeight * scale) / 2;
+  const halos = [];
+  const cores = [];
+  const inactive = [];
+  const overlays = [];
+  const snap = value => Math.round(value * density) / density;
+  const physicalPixel = 1 / (density * scale);
+
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+    const left = snap(originX + x * scale);
+    const top = snap(originY + y * scale);
+    layer.push({
+      type: 'rect', x: left, y: top,
+      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
+      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
+      color, alpha, radius: radius * scale,
+    });
+  }
+
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (intensity === 0) {
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
+      return;
+    }
+    const brightness = intensity * options.brightness;
+    if (glow > 0) {
+      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
+        const spread = Math.min(w, h) * expansion;
+        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
+          color, glow * brightness * opacity, radius + spread);
+      }
+    }
+    shape(cores, x, y, w, h, color, brightness, radius);
+  }
+
+  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary, fontStyle) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
+    });
+  }
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, original.divider);
+  }
+
+  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
+  const rectangle = (...args) => shape(overlays, ...args);
+  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
+}
+
+module.exports = { drawing };
+},
+"clock/font": function (module, require) {
+const glyphs = {
+  '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
+  '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
+  '2': '01110/10001/00001/00010/00100/01000/11111'.split('/'),
+  '3': '11110/00001/00001/01110/00001/00001/11110'.split('/'),
+  '4': '00010/00110/01010/10010/11111/00010/00010'.split('/'),
+  '5': '11111/10000/11110/00001/00001/10001/01110'.split('/'),
+  '6': '01110/10000/10000/11110/10001/10001/01110'.split('/'),
+  '7': '11111/00001/00010/00100/01000/01000/01000'.split('/'),
+  '8': '01110/10001/10001/01110/10001/10001/01110'.split('/'),
+  '9': '01110/10001/10001/01111/00001/00001/01110'.split('/'),
+  'P': '11110/10001/10001/11110/10000/10000/10000'.split('/'),
+  'A': '01110/10001/10001/11111/10001/10001/10001'.split('/'),
+  'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
+};
+
+module.exports = { glyphs };
+},
+"day/engine": function (module, require) {
+const {clock,day,minute,clamp}=require("calendar/engine");
+
+function parseClock(value){
+  if(typeof value!=='string'||!/^\d{2}:\d{2}$/.test(value))return null;
+  const [h,m]=value.split(':').map(Number);
+  return h<=24 && m<60 && (h!==24||m===0) ? h*60+m : null;
+}
+function progressAt(now,start,end){
+  const duration=end-start;
+  if(!Number.isFinite(duration)||duration<=0)return null;
+  const elapsed=Math.max(0,Math.min(duration,now-start));
+  return {start,end,duration,elapsed,remaining:duration-elapsed,fraction:elapsed/duration,
+    state:now<start?'before':now>=end?'complete':'active'};
+}
+function resolve(now,c,o){
+  const today=c.civil(c.parts(now));
+  const midnight=c.instant(today),nextMidnight=c.instant(today+day);
+  const pairs={'full-day':['00:00','24:00'],'waking-hours':[o.wakeTime,o.bedTime],
+    'working-hours':[o.workStart,o.workEnd],custom:[o.customStart,o.customEnd]};
+  const [startText,endText]=pairs[o.mode];
+  const a=parseClock(startText),b=parseClock(endText);
+  const invalid={state:'invalid',startText,endText,today,midnight,nextMidnight,fraction:0,
+    elapsed:0,remaining:0,duration:0,nextStart:null};
+  if(a===null||b===null||a===1440||a===b)return invalid;
+  const overnight=b<a;
+  const make=(offset)=>[c.instant(today+offset*day+a*minute),c.instant(today+(offset+(overnight?1:0))*day+b*minute)];
+  const current=make(0);
+  const prior=make(-1);
+  let bounds=current;
+  if(overnight&&now<current[0]&&(now<prior[1]||o.overnightGapState==='complete'))bounds=prior;
+  const result=progressAt(now,...bounds);
+  if(!result)return invalid;
+  const nextStart=now<current[0]?current[0]:make(1)[0];
+  return {...result,startText,endText,today,midnight,nextMidnight,nextStart,overnight};
+}
+function percentage(p,precision){
+  const x=clamp(p);
+  if(precision===1)return (x===1?100:Math.min(99.9,x*100)).toFixed(1);
+  return String(Math.floor(x*100));
+}
+function durations(value,remaining=false){
+  const total=Math.max(0,remaining?Math.ceil(value/minute):Math.floor(value/minute));
+  return {hours:Math.floor(total/60),minutes:total%60,total};
+}
+function cells(progress,count,direction='elapsed'){
+  const p=clamp(progress);
+  const amount=(direction==='remaining'?1-p:p)*count;
+  const current=p<1?Math.floor(p*count):-1;
+  return Array.from({length:count},(_,i)=>({index:i,
+    fill:direction==='remaining'?clamp(amount-(count-1-i)):clamp(amount-i),current:i===current}));
+}
+function dimensions(count,family){
+  const sizes=family==='small'?{16:[8,2],24:[8,3],48:[8,6],96:[12,8],144:[12,12]}:
+    {24:[8,3],48:[12,4],96:[16,6],144:[24,6],288:[36,8],1440:[60,24]};
+  return sizes[count]||[16,6];
+}
+function order(cols,rows,pattern){
+  const all=Array.from({length:cols*rows},(_,i)=>({x:i%cols,y:Math.floor(i/cols)}));
+  if(pattern==='vertical')return all.sort((a,b)=>a.x-b.x||a.y-b.y);
+  if(pattern==='reverse')return all.reverse();
+  if(pattern==='serpentine')return all.sort((a,b)=>a.y-b.y||(a.y%2?b.x-a.x:a.x-b.x));
+  if(pattern==='center-out'){
+    const centerX=(cols-1)/2,centerY=(rows-1)/2;
+    const distance=cell=>(cell.x-centerX)**2+(cell.y-centerY)**2;
+    return all.sort((a,b)=>distance(a)-distance(b)||a.y-b.y||a.x-b.x);
+  }
+  if(pattern!=='spiral')return all;
+  const result=[];
+  let left=0,right=cols-1,top=0,bottom=rows-1;
+  while(left<=right&&top<=bottom){
+    for(let x=left;x<=right;x++)result.push({x,y:top});
+    top++;
+    for(let y=top;y<=bottom;y++)result.push({x:right,y});
+    right--;
+    if(top<=bottom){for(let x=right;x>=left;x--)result.push({x,y:bottom});bottom--;}
+    if(left<=right){for(let y=bottom;y>=top;y--)result.push({x:left,y});left++;}
+  }
+  return result;
+}
+function sand(fraction){
+  const make=(rows,amount)=>{
+    const values=[];
+    for(let row=rows.length-1;row>=0;row--){
+      const count=rows[row],mid=(count-1)/2;
+      const cols=Array.from({length:count},(_,i)=>i).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid)||a-b);
+      for(const col of cols)values.push({row,col,count,fill:clamp(amount-values.length)});
+    }
+    return values;
+  };
+  const p=clamp(fraction);
+  return {upper:make([11,9,7,5,3],35*(1-p)),lower:make([3,5,7,9,11],35*p),neck:p>0&&p<1};
+}
+const names=['NIGHT','MORNING','AFTERNOON','EVENING'];
+function phasesFor(now,c,o,window){
+  if(window.state==='invalid')return null;
+  let entries;
+  if(Array.isArray(o.phases)){
+    if(o.phases.length!==4)return null;
+    const raw=o.phases.map((phase,i)=>({start:parseClock(phase?.start),end:parseClock(phase?.end),
+      name:typeof phase?.name==='string'?phase.name.trim().slice(0,22)||names[i]:names[i]}));
+    if(raw.some(x=>x.start===null||x.end===null||x.start===1440||x.start===x.end))return null;
+    // Unroll midnight crossings and require exact coverage of the chosen wall-clock window.
+    const start=parseClock(window.startText),stop=parseClock(window.endText);
+    const spanEnd=stop<start?stop+1440:stop;
+    const date=c.civil(c.parts(window.start));
+    let cursor=start;
+    entries=raw.map(x=>{
+      const a=x.start<start?x.start+1440:x.start;
+      const b=x.end<=a?x.end+1440:x.end;
+      const valid=a===cursor&&b<=spanEnd;
+      cursor=b;
+      return {...x,start:c.instant(date+a*minute),end:c.instant(date+b*minute),valid};
+    });
+    if(cursor!==spanEnd||entries.some(x=>!x.valid))return null;
+  }else if(o.mode==='full-day'||!o.useEqualCustomWindowPhases){
+    const start=o.mode==='full-day'?window.today:c.civil(c.parts(window.start));
+    entries=names.map((name,i)=>({name,start:c.instant(start+i*6*60*minute),end:c.instant(start+(i+1)*6*60*minute)}));
+    if(o.mode!=='full-day'){
+      entries=entries.map(x=>({...x,start:Math.max(x.start,window.start),end:Math.min(x.end,window.end)}));
+      if(entries.some(x=>x.end<=x.start)||entries[0].start!==window.start||entries.at(-1).end!==window.end)return null;
+    }
+  }else entries=names.map((name,i)=>({name:'PHASE '+(i+1),start:window.start+i*window.duration/4,end:window.start+(i+1)*window.duration/4}));
+  if(entries.some(x=>x.end<=x.start))return null;
+  return entries.map(entry=>({...entry,...progressAt(now,entry.start,entry.end)}));
+}
+function nextCell(now,start,end,count){
+  if(!Number.isInteger(count)||count<1||end<=start||now>=end)return null;
+  if(now<start)return start;
+  return Math.max(now+1,Math.ceil(start+(Math.floor((now-start)*count/(end-start))+1)*(end-start)/count));
+}
+function refresh(now,m,o){
+  const times=[m.nextMidnight,m.start,m.end,m.nextStart,...(m.phases||[]).flatMap(x=>[x.start,x.end])];
+  const discrete=o.pureDisplay&&!o.fractionalFill&&['grid-144','mosaic-mini','meridian','orbit-mini','stack','pulse','quadrant'].includes(o.layout);
+  if(!discrete)times.push((Math.floor(now/minute)+1)*minute);
+  let n=o.resolution||(['meridian','orbit-mini','duality','awake'].includes(o.layout)?48:24);
+  if(['pulse','quadrant'].includes(o.layout)){
+    n=o.layout==='pulse'?12:6;
+    for(const phase of m.phases||[])times.push(nextCell(now,phase.start,phase.end,n));
+  }else times.push(nextCell(now,m.start,m.end,n));
+  return new Date(Math.min(...times.filter(ms=>Number.isFinite(ms)&&ms>now)));
+}
+function dayModel(now,o){
+  const c=clock(o);
+  const window=resolve(now,c,o);
+  const phases=['pulse','quadrant'].includes(o.layout)?phasesFor(now,c,o,window):[];
+  const m={...window,now,c,mode:o.mode,phases,phaseError:phases===null};
+  return {...m,refresh:refresh(now,m,o)};
+}
+module.exports={parseClock,progressAt,resolve,percentage,durations,cells,dimensions,order,sand,phasesFor,nextCell,refresh,dayModel};
+},
+"moon/geometry": function (module, require) {
+const {clamp} = require("calendar/engine");
+
+const gridCache = new Map();
+const ringCache = new Map();
+function diskGrid(size) {
+  if (gridCache.has(size)) return gridCache.get(size);
+  const radius = (size-0.18)/2;
+  const cells = [];
+  const half = (size-1)/2;
+  for (let row=0;row<size;row++) for (let col=0;col<size;col++) {
+    const x = col-half, y = row-half;
+    const reach = 0.81*Math.SQRT2/2;
+    const distance = Math.hypot(x,y);
+    if (distance>radius+reach) continue;
+    cells.push({x,y,interior:distance<=radius-reach});
+  }
+  const grid = {radius,cells};
+  gridCache.set(size,grid);
+  return grid;
+}
+function lightAt(x,y,r,f,waxing) {
+  if (f<=0) return false;
+  if (f>=1) return true;
+  const edge = (1-2*f)*Math.sqrt(Math.max(0,r*r-y*y));
+  return (waxing?x:-x)>=edge;
+}
+function sampleCell(x,y,r,f,waxing,rotation,samples,interior) {
+  let valid=0,lit=0;
+  const cos=Math.cos(rotation),sin=Math.sin(rotation);
+  for (let i=0;i<samples;i++) for(let j=0;j<samples;j++){
+    const px=x+((j+0.5)/samples-0.5)*0.81,py=y+((i+0.5)/samples-0.5)*0.81;
+    if (!interior && px*px+py*py>r*r) continue;
+    valid++;
+    if (lightAt(px*cos+py*sin,py*cos-px*sin,r,f,waxing)) lit++;
+  }
+  return {coverage:valid/samples**2,lightFraction:valid?lit/valid:0};
+}
+function diskCells(size,illumination,waxing,degrees,fractional) {
+  const {radius,cells}=diskGrid(size);
+  const rotation=degrees*Math.PI/180;
+  const cos=Math.cos(rotation),sin=Math.sin(rotation);
+  return cells.map(({x,y,interior})=>{
+    const rx=x*cos+y*sin,ry=y*cos-x*sin;
+    const edge=(1-2*illumination)*Math.sqrt(Math.max(0,radius*radius-ry*ry));
+    const nearEdge=Math.abs((waxing?rx:-rx)-edge)<=1.8+Math.abs(ry)/radius;
+    const samples=fractional&&(!interior||nearEdge)&&illumination>0&&illumination<1 ? 4 : fractional&&!interior ? 4 : 1;
+    return {x,y,...sampleCell(x,y,radius,illumination,waxing,rotation,samples,interior)};
+  }).filter(cell=>cell.coverage>0);
+}
+function ringPoint(position,direction) {
+  const angle=-Math.PI/2+(direction==='counterclockwise'?-1:1)*2*Math.PI*position;
+  return {x:Math.cos(angle),y:Math.sin(angle)};
+}
+function ringCells(count,direction) {
+  const key=count+'-'+direction;
+  if(!ringCache.has(key)) ringCache.set(key,Array.from({length:count},(_,i)=>ringPoint(i/count,direction)));
+  return ringCache.get(key);
+}
+const rankFill = (fraction,count,index) => clamp(fraction*count-index);
+module.exports = {diskCells,ringPoint,ringCells,rankFill};
+},
+"moon/icons": function (module, require) {
+const {phaseNames} = require("moon/model");
+
+const maps = [
+  '000000000 000000000 000000000 000000000 000000000 000000000 000000000 000000000 000000000',
+  '000010000 000000100 000000010 000000010 000000011 000000010 000000010 000000100 000010000',
+  '000010000 000011100 000011110 000011110 000011111 000011110 000011110 000011100 000010000',
+  '000010000 000111100 001111110 001111110 001111111 001111110 001111110 000111100 000010000',
+  '000010000 001111100 011111110 011111110 111111111 011111110 011111110 001111100 000010000',
+  '000010000 001111000 011111100 011111100 111111100 011111100 011111100 001111000 000010000',
+  '000010000 001110000 011110000 011110000 111110000 011110000 011110000 001110000 000010000',
+  '000010000 001000000 010000000 010000000 110000000 010000000 010000000 001000000 000010000',
+  '000010000 000010000 001111100 000010000 000010001 100000111 100000010 111000000 100000000',
+  '000001110 000011110 000111100 001111000 011110000 001110000 000110000 001001000 010000100',
+  '001111100 010000010 100000001 100010001 100111001 100010001 100000001 010000010 001111100',
+  '111111111 010000010 001000100 000101000 000010000 000101000 001010100 011111110 111111111',
+];
+const icons = Object.fromEntries([...phaseNames,'stars','telescope','orbit','countdown'].map((key,i)=>[key,maps[i].split(' ')]));
+module.exports = {icons};
+}
+};
+const cache = Object.create(null);
+function load(id) {
+  if (!cache[id]) {
+    const module = { exports: {} };
+    modules[id](module, load);
+    cache[id] = module;
+  }
+  return cache[id].exports;
+}
+return load("moon/studio");
+})();</script>
+</body>
+</html>

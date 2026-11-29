@@ -39,6 +39,10 @@ Stage 3.6 adds eighteen Small, Medium and Large calendar layouts. Get the [stand
 
 Stage 3.7 adds sixteen Small and Medium layouts for full-day and personal-window progress. Install the [standalone Original Day script](dist/Tilo-Day.js), open the [offline Day Studio](dist/Day-Studio.html), or read the [Original Day guide](docs/original-day.md).
 
+## Original Moon
+
+Stage 3.8 adds sixteen Small and Medium lunar layouts with offline astronomy. Install the [standalone Original Moon script](dist/Tilo-Moon.js), open the [offline Moon Studio](dist/Moon-Studio.html), or read the [Original Moon guide](docs/original-moon.md).
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
