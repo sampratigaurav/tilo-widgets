@@ -55,12 +55,13 @@ figcaption{font-size:13px;color:#eee}
 </main>
 <script>(function () {
 const modules = {
-"weather/studio": function (module, require) {
-const { configure, layouts, editions, presets, metrics, reference, original } = require("weather/config");
-const { icons } = require("weather/icons");
-const { displayModel, conditionLabels } = require("weather/model");
-const { renderWeather } = require("weather/face");
-const { example } = require("weather/sample");
+"widgets/weather/studio": function (module, require) {
+const { paintCommands } = require("platform/browser/canvas");
+const { configure, layouts, editions, presets, metrics, reference, original } = require("widgets/weather/config");
+const { icons } = require("widgets/weather/icons");
+const { displayModel, conditionLabels } = require("widgets/weather/model");
+const { renderWeather } = require("widgets/weather/face");
+const { example } = require("widgets/weather/sample");
 
 const form = document.getElementById('controls');
 const preview = document.getElementById('preview');
@@ -163,25 +164,7 @@ function paint(canvas, options, data, now) {
   canvas.height = h * density;
   canvas.style.aspectRatio = w + ' / ' + h;
   canvas.setAttribute('aria-label', pretty(options.layout) + ' illustrative weather preview');
-  const context = canvas.getContext('2d');
-  context.scale(density, density);
-  context.fillStyle = original.background;
-  context.fillRect(0, 0, w, h);
-  for (const item of renderWeather(options, displayModel(data, options, now), w, h, density)) {
-    context.fillStyle = item.color;
-    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
-    if (item.type === 'rect') {
-      context.beginPath();
-      context.roundRect(item.x, item.y, item.w, item.h, Math.min(item.radius, item.w / 2, item.h / 2));
-      context.fill();
-    } else {
-      context.font = item.size + 'px ui-monospace, monospace';
-      context.textAlign = item.align;
-      context.textBaseline = 'top';
-      const shift = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
-      context.fillText(item.text, item.x + shift, item.y + item.size * 0.13, item.w);
-    }
-  }
+  paintCommands(canvas, renderWeather(options, displayModel(data, options, now), w, h, density), w, h, density, original);
 }
 
 function update() {
@@ -270,8 +253,37 @@ for (const layout of Object.keys(layouts)) {
 }
 reset();
 },
-"weather/config": function (module, require) {
-const { original, editions, presets, reference } = require("clock/config");
+"platform/browser/canvas": function (module, require) {
+function paintCommands(canvas, commands, width, height, density, theme) {
+  const context = canvas.getContext('2d');
+  context.scale(density, density);
+  context.fillStyle = theme.background;
+  context.fillRect(0, 0, width, height);
+
+  for (const item of commands) {
+    context.fillStyle = item.color;
+    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
+    if (item.type === 'rect') {
+      context.beginPath();
+      const radius = Math.min(item.radius, item.w / 2, item.h / 2);
+      context.roundRect(item.x, item.y, item.w, item.h, radius);
+      context.fill();
+    } else {
+      const font = item.font === 'system' ? 'system-ui, sans-serif' : 'ui-monospace, monospace';
+      context.font = item.size + 'px ' + font;
+      context.textAlign = item.align;
+      context.textBaseline = 'top';
+      const offset = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
+      context.fillText(item.text, item.x + offset, item.y + item.size * 0.13, item.w);
+    }
+  }
+}
+
+module.exports = { paintCommands };
+},
+"widgets/weather/config": function (module, require) {
+const { original, editions, presets } = require("themes/original");
+const { reference } = require("rendering/frames");
 
 const layouts = {
   atmos: { id: 'TW-M01', family: 'medium' },
@@ -365,7 +377,7 @@ function configure(input, widgetFamily) {
 
 module.exports = { configure, layouts, metrics, defaultLocation, original, editions, presets, reference };
 },
-"clock/config": function (module, require) {
+"themes/original": function (module, require) {
 const original = Object.freeze({
   background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
   secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
@@ -382,80 +394,14 @@ const presets = {
   neon: { glow: 0.85, brightness: 1 },
   night: { glow: 0.15, brightness: 0.45 },
 };
-const layouts = {
-  signature: { id: 'TC-M01', family: 'medium' },
-  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
-  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
-  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
-  stack: { id: 'TC-S01', family: 'small' },
-  compact: { id: 'TC-S02', family: 'small', showDate: true },
-  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
-  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
-};
-const defaultLayout = { small: 'stack', medium: 'signature' };
-const reference = { small: [158, 158], medium: [338, 158] };
-const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-
-function readParameter(value) {
-  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-  if (typeof value !== 'string') return {};
-  const text = value.trim();
-  if (owns(layouts, text)) return { layout: text };
-  try {
-    const result = JSON.parse(text);
-    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
-  } catch {
-    return {};
-  }
-}
-
-function configure(input, widgetFamily) {
-  const value = readParameter(input);
-  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
-    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
-  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
-    ? value.layout : defaultLayout[family];
-  const defaults = layouts[layout];
-  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
-  const illumination = presets[preset];
-  const number = (key, fallback, min, max) => Number.isFinite(value[key])
-    ? Math.max(min, Math.min(max, value[key])) : fallback;
-  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
-  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
-    ? value[key].trim() : fallback;
-  return {
-    layout, family, preset,
-    edition: owns(editions, value.edition) ? value.edition : 'white',
-    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
-      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
-    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
-    timezone: zone('timezone', 'device'),
-    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
-    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
-    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
-    leadingZero: flag('leadingZero', true),
-    showAMPM: flag('showAMPM', true),
-    showDate: flag('showDate', defaults.showDate || false),
-    showTimezone: flag('showTimezone', defaults.showTimezone || false),
-    showInactivePixels: flag('showInactivePixels', true),
-    showRing: flag('showRing', true),
-    showCenterValue: flag('showCenterValue', true),
-    showModuleLabels: flag('showModuleLabels', true),
-    showOffsets: flag('showOffsets', true),
-    showCityNames: flag('showCityNames', true),
-    showTimeDifference: flag('showTimeDifference', true),
-    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
-    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
-      ? defaults.glow : illumination.glow, 0, 1),
-    brightness: number('brightness', illumination.brightness, 0.2, 1),
-    roundness: number('roundness', original.roundness, 0, 0.5),
-    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
-  };
-}
-
-module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+module.exports = { original, editions, presets };
 },
-"weather/icons": function (module, require) {
+"rendering/frames": function (module, require) {
+const reference = { small: [158, 158], medium: [338, 158] };
+
+module.exports = { reference };
+},
+"widgets/weather/icons": function (module, require) {
 const icons = {
   'sun': '000010000/010010010/001111100/001111100/111111111/001111100/001111100/010010010/000010000'.split('/'),
   'cloud': '000000000/001110000/010001000/010001110/100000001/100000001/011111110/000000000/000000000'.split('/'),
@@ -474,8 +420,8 @@ const icons = {
 
 module.exports = { icons };
 },
-"weather/model": function (module, require) {
-const { dateKey } = require("weather/provider");
+"widgets/weather/model": function (module, require) {
+const { dateKey } = require("widgets/weather/provider");
 
 const conditionLabels = {
   sun: 'CLEAR', cloud: 'OVERCAST', rain: 'RAIN', moon: 'CLEAR NIGHT', partly: 'PARTLY CLOUDY',
@@ -628,8 +574,8 @@ function displayModel(data, options, now) {
 
 module.exports = { conditionLabels, forecastSlots, solarCycle, scaleFor, displayModel };
 },
-"weather/provider": function (module, require) {
-const { defaultLocation } = require("weather/config");
+"widgets/weather/provider": function (module, require) {
+const { defaultLocation } = require("widgets/weather/config");
 
 const minute = 60000;
 const fresh = 30 * minute;
@@ -794,12 +740,12 @@ async function getWeather(options, io, now) {
 
 module.exports = { condition, coords, dateKey, forecastURL, normalize, getWeather, timezone };
 },
-"weather/face": function (module, require) {
-const { drawing } = require("clock/drawing");
-const { glyphs } = require("clock/font");
-const { icons } = require("weather/icons");
-const { original, editions, metrics } = require("weather/config");
-const { conditionLabels } = require("weather/model");
+"widgets/weather/face": function (module, require) {
+const { drawing } = require("rendering/drawing");
+const { glyphs } = require("typography/glyphs");
+const { icons } = require("widgets/weather/icons");
+const { original, editions, metrics } = require("widgets/weather/config");
+const { conditionLabels } = require("widgets/weather/model");
 
 const weatherGlyphs = {
   ...glyphs,
@@ -1095,10 +1041,11 @@ function renderWeather(options, m, width, height, density = 2) {
 
 module.exports = { renderWeather, gaugeLevels };
 },
-"clock/drawing": function (module, require) {
-const { original, reference } = require("clock/config");
+"rendering/drawing": function (module, require) {
+const { original } = require("themes/original");
+const { reference } = require("rendering/frames");
 
-function drawing(options, width, height, density) {
+function drawing(options, width, height, density, theme = original) {
   const [refWidth, refHeight] = options.referenceSize || reference[options.family];
   const scale = Math.min(width / refWidth, height / refHeight);
   const originX = (width - refWidth * scale) / 2;
@@ -1123,7 +1070,7 @@ function drawing(options, width, height, density) {
 
   function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
     if (intensity === 0) {
-      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
       return;
     }
     const brightness = intensity * options.brightness;
@@ -1137,7 +1084,7 @@ function drawing(options, width, height, density) {
     shape(cores, x, y, w, h, color, brightness, radius);
   }
 
-  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary, fontStyle) {
+  function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
     if (!text) return;
     const font = Math.min(size, w / (text.length * 0.63));
     overlays.push({
@@ -1147,7 +1094,7 @@ function drawing(options, width, height, density) {
   }
 
   function rule(x, y, w, h = physicalPixel) {
-    shape(overlays, x, y, w, h, original.divider);
+    shape(overlays, x, y, w, h, theme.divider);
   }
 
   const commands = () => [...inactive, ...halos, ...cores, ...overlays];
@@ -1157,7 +1104,7 @@ function drawing(options, width, height, density) {
 
 module.exports = { drawing };
 },
-"clock/font": function (module, require) {
+"typography/glyphs": function (module, require) {
 const glyphs = {
   '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
   '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
@@ -1176,7 +1123,7 @@ const glyphs = {
 
 module.exports = { glyphs };
 },
-"weather/sample": function (module, require) {
+"widgets/weather/sample": function (module, require) {
 const base = Date.parse('2026-11-29T13:45:00+05:30');
 const first = Date.parse('2026-11-29T14:00:00+05:30');
 const hour = 3600000;
@@ -1218,7 +1165,7 @@ function load(id) {
   }
   return cache[id].exports;
 }
-return load("weather/studio");
+return load("widgets/weather/studio");
 })();</script>
 </body>
 </html>

@@ -2,12 +2,12 @@
 const defaultParameter = {};
 await (function () {
 const modules = {
-"moon/native": function (module, require) {
-const { deviceSize, imageFor } = require("clock/native");
-const { configure, original } = require("moon/config");
-const { refreshDate, unavailable } = require("moon/model");
-const { readMoon } = require("moon/provider");
-const { render } = require("moon/face");
+"widgets/moon/native": function (module, require) {
+const { deviceSize, imageFor } = require("platform/scriptable/image");
+const { configure, original } = require("widgets/moon/config");
+const { refreshDate, unavailable } = require("widgets/moon/model");
+const { readMoon } = require("widgets/moon/provider");
+const { render } = require("widgets/moon/face");
 
 async function run(defaultParameter) {
   const widget = new ListWidget();
@@ -39,10 +39,9 @@ async function run(defaultParameter) {
 
 module.exports = { run };
 },
-"clock/native": function (module, require) {
-const { configure, original, reference } = require("clock/config");
-const { clockModel } = require("clock/time");
-const { drawFace } = require("clock/face");
+"platform/scriptable/image": function (module, require) {
+const { original } = require("themes/original");
+const { reference } = require("rendering/frames");
 
 // Scriptable exposes screen size, while WidgetKit owns the final widget frame.
 const phoneFrames = {
@@ -71,12 +70,12 @@ function deviceSize(screen, family) {
   return [known[family === 'small' ? 0 : 1], known[0]];
 }
 
-function imageFor(face, w, h) {
+function imageFor(face, w, h, theme = original) {
   const canvas = new DrawContext();
   canvas.size = new Size(w, h);
   canvas.respectScreenScale = true;
   canvas.opaque = true;
-  canvas.setFillColor(new Color(original.background));
+  canvas.setFillColor(new Color(theme.background));
   canvas.fillRect(new Rect(0, 0, w, h));
   for (const item of face) {
     const rect = new Rect(item.x, item.y, item.w, item.h);
@@ -103,37 +102,9 @@ function imageFor(face, w, h) {
   return canvas.getImage();
 }
 
-async function run() {
-  const widget = new ListWidget();
-  widget.backgroundColor = new Color(original.background);
-  const family = config.widgetFamily;
-  if (config.runsInWidget && family !== 'small' && family !== 'medium') {
-    const text = widget.addText('Tilo Clock · Small or Medium');
-    text.textColor = new Color(original.white);
-  } else {
-    const options = configure(args.widgetParameter, family);
-    const model = clockModel(new Date(), options);
-    const [w, h] = deviceSize(Device.screenSize(), options.family);
-    widget.setPadding(0, 0, 0, 0);
-    widget.refreshAfterDate = model.refresh;
-    widget.addSpacer();
-    const image = widget.addImage(imageFor(drawFace(options, model, w, h, Device.screenScale()), w, h));
-    image.imageSize = new Size(w, h);
-    image.applyFittingContentMode();
-    image.centerAlignImage();
-    widget.addSpacer();
-    if (config.runsInApp) {
-      if (options.family === 'medium') await widget.presentMedium();
-      else await widget.presentSmall();
-    }
-  }
-  if (config.runsInWidget) Script.setWidget(widget);
-  Script.complete();
-}
-
-module.exports = { run, deviceSize, imageFor };
+module.exports = { deviceSize, imageFor };
 },
-"clock/config": function (module, require) {
+"themes/original": function (module, require) {
 const original = Object.freeze({
   background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
   secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
@@ -150,393 +121,17 @@ const presets = {
   neon: { glow: 0.85, brightness: 1 },
   night: { glow: 0.15, brightness: 0.45 },
 };
-const layouts = {
-  signature: { id: 'TC-M01', family: 'medium' },
-  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
-  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
-  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
-  stack: { id: 'TC-S01', family: 'small' },
-  compact: { id: 'TC-S02', family: 'small', showDate: true },
-  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
-  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
-};
-const defaultLayout = { small: 'stack', medium: 'signature' };
+module.exports = { original, editions, presets };
+},
+"rendering/frames": function (module, require) {
 const reference = { small: [158, 158], medium: [338, 158] };
-const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
-function readParameter(value) {
-  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-  if (typeof value !== 'string') return {};
-  const text = value.trim();
-  if (owns(layouts, text)) return { layout: text };
-  try {
-    const result = JSON.parse(text);
-    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
-  } catch {
-    return {};
-  }
-}
-
-function configure(input, widgetFamily) {
-  const value = readParameter(input);
-  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
-    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
-  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
-    ? value.layout : defaultLayout[family];
-  const defaults = layouts[layout];
-  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
-  const illumination = presets[preset];
-  const number = (key, fallback, min, max) => Number.isFinite(value[key])
-    ? Math.max(min, Math.min(max, value[key])) : fallback;
-  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
-  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
-    ? value[key].trim() : fallback;
-  return {
-    layout, family, preset,
-    edition: owns(editions, value.edition) ? value.edition : 'white',
-    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
-      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
-    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
-    timezone: zone('timezone', 'device'),
-    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
-    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
-    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
-    leadingZero: flag('leadingZero', true),
-    showAMPM: flag('showAMPM', true),
-    showDate: flag('showDate', defaults.showDate || false),
-    showTimezone: flag('showTimezone', defaults.showTimezone || false),
-    showInactivePixels: flag('showInactivePixels', true),
-    showRing: flag('showRing', true),
-    showCenterValue: flag('showCenterValue', true),
-    showModuleLabels: flag('showModuleLabels', true),
-    showOffsets: flag('showOffsets', true),
-    showCityNames: flag('showCityNames', true),
-    showTimeDifference: flag('showTimeDifference', true),
-    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
-    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
-      ? defaults.glow : illumination.glow, 0, 1),
-    brightness: number('brightness', illumination.brightness, 0.2, 1),
-    roundness: number('roundness', original.roundness, 0, 0.5),
-    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
-  };
-}
-
-module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+module.exports = { reference };
 },
-"clock/time": function (module, require) {
-const digits = value => String(value).padStart(2, '0');
-const dateNames = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short', month: 'short', day: '2-digit', timeZone: 'UTC',
-});
-
-function formatOffset(minutes) {
-  const absolute = Math.abs(minutes);
-  return (minutes < 0 ? '-' : '+') + digits(Math.floor(absolute / 60)) + ':' + digits(absolute % 60);
-}
-
-function zonedTime(instant, requested, options) {
-  let zone = requested;
-  let fallback = false;
-  let formatter;
-  const fields = {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    hourCycle: 'h23', timeZoneName: 'short',
-  };
-  try {
-    formatter = new Intl.DateTimeFormat('en-GB', { ...fields, timeZone: zone === 'device' ? undefined : zone });
-  } catch {
-    fallback = true;
-    zone = 'device';
-    formatter = new Intl.DateTimeFormat('en-GB', fields);
-  }
-  const parts = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
-  const hour = Number(parts.hour) % 24;
-  const minute = Number(parts.minute);
-  const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, hour, minute);
-  const offset = (local - Math.floor(+instant / 60000) * 60000) / 60000;
-  const calendar = dateNames.formatToParts(new Date(local));
-  const date = Object.fromEntries(calendar.map(part => [part.type, part.value]));
-  const clockHour = options.format === '12h' ? hour % 12 || 12 : hour;
-  const city = formatter.resolvedOptions().timeZone.split('/').pop().replace(/_/g, ' ').toUpperCase();
-  return {
-    hour: options.leadingZero ? digits(clockHour) : String(clockHour),
-    minute, minutes: digits(minute), offset, offsetText: formatOffset(offset), city,
-    period: options.format === '12h' && options.showAMPM ? (hour < 12 ? 'AM' : 'PM') : '',
-    zone: fallback ? 'LOCAL*' : zone === 'device' ? 'LOCAL' : (parts.timeZoneName || city).toUpperCase(),
-    fallback,
-    date: (date.weekday + ' / ' + date.day + ' ' + date.month).toUpperCase(),
-  };
-}
-
-function clockModel(instant, options) {
-  const primary = zonedTime(instant, options.timezone, options);
-  const secondary = options.layout === 'dual' ? zonedTime(instant, options.secondaryTimezone, options) : null;
-  return {
-    primary, secondary,
-    difference: secondary ? formatOffset(secondary.offset - primary.offset) : '',
-    refresh: new Date((Math.floor(+instant / 60000) + 1) * 60000),
-  };
-}
-
-module.exports = { zonedTime, clockModel };
-},
-"clock/face": function (module, require) {
-const { glyphs } = require("clock/font");
-const { original } = require("clock/config");
-const { drawing } = require("clock/drawing");
-
-function matrixWidth(text) {
-  const pitch = 1 + original.gap;
-  return Array.from(text).reduce((width, char, index) => {
-    const gap = index === 0 ? 0 : char === ':' || text[index - 1] === ':' ? 1.12 : 1.48;
-    return width + gap + (char === ':' ? 1 : 4 * pitch + 1);
-  }, 0);
-}
-
-function drawFace(options, model, width, height, density = 2) {
-  const { led, label, rule, commands, physicalPixel, refWidth } = drawing(options, width, height, density);
-
-  function matrix(text, x, y, w, h, preferred, brightness = 1, align = 'center') {
-    if (!text) return;
-    const pitchRatio = 1 + original.gap;
-    const units = matrixWidth(text);
-    const size = Math.min(preferred, w / units, h / (6 * pitchRatio + 1));
-    const pitch = pitchRatio * size;
-    let left = x + (align === 'center' ? (w - units * size) / 2 : 0);
-    const top = y + (h - (6 * pitch + size)) / 2;
-    Array.from(text).forEach((char, index) => {
-      if (index) left += size * (char === ':' || text[index - 1] === ':' ? 1.12 : 1.48);
-      if (char === ':') {
-        for (const row of [2, 4]) led(left, top + row * pitch, size, size, brightness);
-        left += size;
-      } else {
-        glyphs[char].forEach((row, r) => Array.from(row).forEach((pixel, c) => {
-          led(left + c * pitch, top + r * pitch, size, size, pixel === '1' ? brightness : 0);
-        }));
-        left += 4 * pitch + size;
-      }
-    });
-  }
-
-  const { primary: t, secondary: s } = model;
-  const time = value => value.hour + ':' + value.minutes;
-  const zone = value => value.fallback ? 'LOCAL* / FALLBACK' : value.zone;
-  const hasFooter = options.showDate || options.showTimezone;
-  function footer(value, x, y, w, centered = false) {
-    const date = options.showDate ? value.date : '';
-    const timezone = options.showTimezone ? zone(value) : '';
-    if (date && timezone && !centered) {
-      label(date, x, y, w / 2);
-      label(timezone, x + w / 2, y, w / 2, 8, 'right');
-    } else {
-      label([date, timezone].filter(Boolean).join('  /  '), x, y, w, 8, centered ? 'center' : 'left');
-    }
-  }
-
-  function ring(cx, cy, radius, size) {
-    if (!options.showRing) return;
-    ringLevels(t.minute, options.orbitMode).forEach((brightness, index) => {
-      const angle = -Math.PI / 2 + index * Math.PI / 30;
-      led(cx + Math.cos(angle) * radius - size / 2, cy + Math.sin(angle) * radius - size / 2,
-        size, size, brightness);
-    });
-  }
-
-  const renderLayout = {
-    signature() {
-      const start = (338 - matrixWidth(time(t)) * Math.min(hasFooter ? 9.27 : 9.68,
-        302 / matrixWidth(time(t)))) / 2;
-      matrix(t.period, start, 20, 50, 20, 2.26, 1, 'left');
-      matrix(time(t), 18, t.period ? 44 : 24, 302, hasFooter ? 78 : (t.period ? 90 : 110), hasFooter ? 9.27 : 9.68);
-      if (hasFooter) {
-        rule(18, 128, 302);
-        footer(t, 18, 135, 302);
-      }
-    },
-    orbit() {
-      const showSide = options.showRing || options.showCenterValue;
-      const w = showSide ? 184 : 302;
-      label([t.period, options.showTimezone ? zone(t) : ''].filter(Boolean).join(' / '), 18, 25, w, 9);
-      matrix(time(t), 18, 48, w, 59, 5.97);
-      if (options.showDate) label(t.date, 18, 119, w);
-      if (showSide) rule(213, 23, physicalPixel, 110);
-      ring(271, 79, 43, 3.6);
-      if (options.showCenterValue) {
-        label(t.minutes, 230, 59, 82, 28, 'center', original.white);
-        label('MIN', 230, 94, 82, 7, 'center');
-      }
-    },
-    timeline() {
-      footer(t, 20, 13, t.period ? 253 : 298);
-      label(t.period, 280, 13, 37, 8, 'right');
-      matrix(time(t), 18, 30, 302, 80, 8.47);
-      const left = 20.5;
-      const step = (297 - 3.6) / 59;
-      for (let index = 0; index < original.segments; index++) {
-        const h = index % 5 === 0 ? 13 : 8;
-        led(left + index * step, 130 - h, 3.6, h, index < t.minute ? 1 : 0, 0);
-      }
-      for (const mark of [0, 15, 30, 45, 60]) {
-        const x = left + 297 * mark / 60;
-        label(String(mark).padStart(2, '0'), x - 7, 138, 14, 7, 'center');
-      }
-    },
-    dual() {
-      const panels = [
-        [t, 18, 1, 'left', options.primaryCity],
-        [s, 175, options.secondaryBrightness, 'right', options.secondaryCity],
-      ];
-      for (const [value, x, brightness, align, city] of panels) {
-        if (options.showCityNames) label((city || value.city).toUpperCase(), x, 15, 145, 10, align);
-        const meta = [value.period, options.showTimezone ? [zone(value), options.showOffsets ? value.offsetText : ''].filter(Boolean).join(' / ') : ''];
-        label(meta.filter(Boolean).join(' / '), x, 33, 145, 8.5, align);
-        matrix(time(value), x, 53, 145, 45, 4.35, brightness);
-        if (options.showDate) label(value.date, x, 106, 145, 9, align);
-      }
-      rule(169, 18, physicalPixel, 110);
-      if (options.showTimeDifference) label('TIME DIFFERENCE / ' + model.difference, 15, 134, 308, 9, 'center');
-    },
-    stack() {
-      const h = hasFooter ? 53 : 63;
-      const top = hasFooter ? 13 : 12;
-      const dot = hasFooter ? 6.2 : 7.42;
-      matrix(t.hour, 22, top, 110, h, dot);
-      matrix(t.minutes, 22, top + h + 4.38, 110, h, dot);
-      label(t.period, 126, top, 19, 7, 'right');
-      if (hasFooter) footer(t, 14, 136, 130, true);
-    },
-    compact() {
-      matrix(t.period, 14, 27, 45, 16, 1.77, 1, 'left');
-      const y = hasFooter ? 53 : (t.period ? 65 : 53);
-      matrix(time(t), 14, y, 130, 52, 4.03);
-      if (hasFooter) {
-        rule(14, 115, 130);
-        footer(t, 14, 128, 130, true);
-      }
-    },
-    'orbit-mini'() {
-      ring(79, 79, 62, 4);
-      label(t.period, 49, 44, 60, 8, 'center');
-      matrix(time(t), 24, 57, 110, 37, 3.55);
-      if (options.showCenterValue) label(t.minutes + ' / 60 MIN', 35, 99, 88, 8, 'center');
-      if (hasFooter) footer(t, 37, 112, 84, true);
-    },
-    modular() {
-      const dot = hasFooter ? 4.5 : 5.08;
-      const h = hasFooter ? 40 : 46;
-      matrix(t.hour, 36, 16, 92, h, dot);
-      matrix(t.minutes, 36, 86, 92, h, dot, options.secondaryBrightness);
-      if (options.showModuleLabels) {
-        label('HRS', 14, 19, 26);
-        label('MIN', 14, 91, 26);
-      }
-      label(t.period, 127, 19, 17, 8, 'right');
-      rule(14, 77, 130);
-      if (hasFooter) footer(t, 14, 136, 130, true);
-    },
-  };
-
-  renderLayout[options.layout]();
-  if (t.fallback || (s && s.fallback)) {
-    if (!options.showTimezone) label('TZ FALLBACK', 14, 145, refWidth - 28, 7, 'right');
-  }
-  return commands();
-}
-
-function ringLevels(minute, mode) {
-  return Array.from({ length: original.segments }, (_, index) => {
-    if (mode === 'position') return index === minute ? 1 : 0;
-    if (mode === 'trail') return Math.max(0, 1 - ((minute - index + 60) % 60) / 12);
-    return index < minute ? 1 : 0;
-  });
-}
-
-module.exports = { drawFace, matrixWidth, ringLevels };
-},
-"clock/font": function (module, require) {
-const glyphs = {
-  '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
-  '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
-  '2': '01110/10001/00001/00010/00100/01000/11111'.split('/'),
-  '3': '11110/00001/00001/01110/00001/00001/11110'.split('/'),
-  '4': '00010/00110/01010/10010/11111/00010/00010'.split('/'),
-  '5': '11111/10000/11110/00001/00001/10001/01110'.split('/'),
-  '6': '01110/10000/10000/11110/10001/10001/01110'.split('/'),
-  '7': '11111/00001/00010/00100/01000/01000/01000'.split('/'),
-  '8': '01110/10001/10001/01110/10001/10001/01110'.split('/'),
-  '9': '01110/10001/10001/01111/00001/00001/01110'.split('/'),
-  'P': '11110/10001/10001/11110/10000/10000/10000'.split('/'),
-  'A': '01110/10001/10001/11111/10001/10001/10001'.split('/'),
-  'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
-};
-
-module.exports = { glyphs };
-},
-"clock/drawing": function (module, require) {
-const { original, reference } = require("clock/config");
-
-function drawing(options, width, height, density) {
-  const [refWidth, refHeight] = options.referenceSize || reference[options.family];
-  const scale = Math.min(width / refWidth, height / refHeight);
-  const originX = (width - refWidth * scale) / 2;
-  const originY = (height - refHeight * scale) / 2;
-  const halos = [];
-  const cores = [];
-  const inactive = [];
-  const overlays = [];
-  const snap = value => Math.round(value * density) / density;
-  const physicalPixel = 1 / (density * scale);
-
-  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
-    const left = snap(originX + x * scale);
-    const top = snap(originY + y * scale);
-    layer.push({
-      type: 'rect', x: left, y: top,
-      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
-      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
-      color, alpha, radius: radius * scale,
-    });
-  }
-
-  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
-    if (intensity === 0) {
-      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
-      return;
-    }
-    const brightness = intensity * options.brightness;
-    if (glow > 0) {
-      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
-        const spread = Math.min(w, h) * expansion;
-        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
-          color, glow * brightness * opacity, radius + spread);
-      }
-    }
-    shape(cores, x, y, w, h, color, brightness, radius);
-  }
-
-  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary, fontStyle) {
-    if (!text) return;
-    const font = Math.min(size, w / (text.length * 0.63));
-    overlays.push({
-      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
-      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
-    });
-  }
-
-  function rule(x, y, w, h = physicalPixel) {
-    shape(overlays, x, y, w, h, original.divider);
-  }
-
-  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
-  const rectangle = (...args) => shape(overlays, ...args);
-  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
-}
-
-module.exports = { drawing };
-},
-"moon/config": function (module, require) {
-const {original, editions, presets, reference} = require("clock/config");
-const {traversal} = require("day/config");
+"widgets/moon/config": function (module, require) {
+const { original, editions, presets } = require("themes/original");
+const { reference } = require("rendering/frames");
+const {traversal} = require("components/matrix");
 
 const targets = {'new-moon':0, 'first-quarter':90, 'full-moon':180, 'last-quarter':270};
 const accents = {'new-moon':'#888888', 'first-quarter':'#C7B5FF', 'full-moon':'#FFB45E', 'last-quarter':'#BEDCFF'};
@@ -617,87 +212,60 @@ function configure(input, family) {
 }
 module.exports = {configure,layouts,original,editions,presets,reference,resolutions,targets,accents,moduleTypes,traversal};
 },
-"day/config": function (module, require) {
-const { original,editions,presets,reference }=require("clock/config");
-const families={medium:['continuum','meridian','hourglass','horizon','duality','awake','grid-144','pulse'],
-  small:['percent','orbit-mini','mosaic-mini','remaining','sand','awake-mini','stack','quadrant']};
-const pure=['meridian','hourglass','horizon','grid-144','pulse','orbit-mini','mosaic-mini','sand','stack','quadrant'];
-const matrices={'continuum':96,'grid-144':144,'mosaic-mini':96,'awake-mini':16};
-const layouts=Object.fromEntries(Object.entries(families).flatMap(([family,keys])=>keys.map((name,i)=>[
-  name,{family,id:'TD-'+family[0].toUpperCase()+'0'+(i+1),pure:pure.includes(name),matrix:matrices[name],
-    waking:['awake','awake-mini'].includes(name)},
-])));
-const traversal=['horizontal','vertical','serpentine','reverse','center-out','spiral'];
-const modes=['full-day','waking-hours','working-hours','custom'];
-const supported=[24,48,96,144,288,1440];
-const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
-const object=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
+"components/matrix": function (module, require) {
+const { clamp } = require("core/units");
 
-function configure(input,family){
-  let p=input;
-  if(typeof p==='string'){
-    const k=p.trim();
-    if(own(layouts,k))p={layout:k};
-    else try{p=JSON.parse(k);}catch{p={};}
+const traversal=['horizontal','vertical','serpentine','reverse','center-out','spiral'];
+
+function order(cols,rows,pattern){
+  const all=Array.from({length:cols*rows},(_,i)=>({x:i%cols,y:Math.floor(i/cols)}));
+  if(pattern==='vertical')return all.sort((a,b)=>a.x-b.x||a.y-b.y);
+  if(pattern==='reverse')return all.reverse();
+  if(pattern==='serpentine')return all.sort((a,b)=>a.y-b.y||(a.y%2?b.x-a.x:a.x-b.x));
+  if(pattern==='center-out'){
+    const centerX=(cols-1)/2,centerY=(rows-1)/2;
+    const distance=cell=>(cell.x-centerX)**2+(cell.y-centerY)**2;
+    return all.sort((a,b)=>distance(a)-distance(b)||a.y-b.y||a.x-b.x);
   }
-  p=object(p);
-  const raw={...object(p.appearance),...object(p.matrix),...object(p.time),
-    ...object(p.progress),...object(p.duration),...object(p.horizon),...object(p.hourglass),...object(p.content),...p};
-  const requested=typeof p.layout==='string'?p.layout:object(p.layout).selected;
-  family=own(families,family)?family:own(layouts,requested)?layouts[requested].family:'medium';
-  const layout=own(layouts,requested)&&layouts[requested].family===family?requested:families[family][0];
-  const spec=layouts[layout];
-  const pick=(value,options,fallback)=>options.includes(value)?value:fallback;
-  const flag=(key,fallback=true)=>typeof raw[key]==='boolean'?raw[key]:fallback;
-  const number=(value,min,max,fallback)=>Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
-  const text=(key,fallback)=>typeof raw[key]==='string'?raw[key].trim().slice(0,80):fallback;
-  const preset=own(presets,raw.preset)?raw.preset:'soft-glow';
-  const palette=own(editions,raw.palette)?raw.palette:'white';
-  const mode=pick(raw.timeMode??raw.mode,modes,spec.waking?'waking-hours':'full-day');
-  const resolution=spec.matrix&&spec.matrix!==16&&supported.includes(raw.resolution)&&
-    (raw.resolution!==288||family==='medium')&&
-    (raw.resolution!==1440||family==='medium'&&raw.enableExperimentalResolutions===true)?raw.resolution:spec.matrix||null;
-  const choices=layout==='awake-mini'?traversal.slice(0,4):traversal;
-  return {
-    layout,family,palette,preset,color:editions[palette],referenceSize:reference[family],mode,
-    timezone:text('timezone','device')||'device',locale:'en-GB',
-    timeFormat:String(raw.timeFormat).startsWith('12')?'12h':'24h',
-    wakeTime:text('wakeTime','07:00'),bedTime:text('bedTime','23:00'),
-    workStart:text('workStart','09:00'),workEnd:text('workEnd','18:00'),
-    customStart:text('customStart','09:00'),customEnd:text('customEnd','21:00'),
-    overnightGapState:pick(raw.overnightGapState,['complete','waiting'],'complete'),
-    showNextWindowStart:flag('showNextWindowStart'),
-    direction:pick(raw.direction,['elapsed','remaining'],'elapsed'),
-    resolution,enableExperimentalResolutions:flag('enableExperimentalResolutions',false),
-    fillDirection:pick(raw.fillDirection,choices,'horizontal'),
-    percentagePrecision:pick(raw.percentagePrecision,[0,1],spec.waking?1:0),
-    fractionalFill:flag('fractionalFill'),showCurrentInterval:flag('showCurrentInterval'),
-    adaptiveUnits:flag('adaptiveUnits'),showLeadingZeros:flag('showLeadingZeros'),
-    showMinutes:flag('showMinutes'),showInactivePixels:flag('showInactivePixels'),
-    orbitDirection:pick(raw.orbitDirection??object(p.orbit).direction,['clockwise','counterclockwise'],'clockwise'),
-    barDirection:pick(raw.barDirection,['forward','reverse'],'forward'),
-    stackDirection:pick(raw.stackDirection,['bottom-up','top-down'],'bottom-up'),
-    showCenterMetric:flag('showCenterMetric',object(p.orbit).showCenterMetric!==false),
-    showNeckPixel:flag('showNeckPixel'),showAxisLabels:flag('showAxisLabels'),
-    showArcGuide:flag('showArcGuide'),continuousPositionMarker:flag('continuousPositionMarker'),
-    showCurrentPhase:flag('showCurrentPhase',object(p.phases).showCurrentPhase!==false),
-    useEqualCustomWindowPhases:flag('useEqualCustomWindowPhases',object(p.phases).useEqualCustomWindowPhases!==false),
-    phases:Array.isArray(raw.phaseDefinitions)?raw.phaseDefinitions:Array.isArray(p.phases)?p.phases:object(p.phases).definitions,
-    glow:number(raw.glow??raw.glowIntensity,0,1,presets[preset].glow),
-    brightness:number(raw.brightness,0.2,1,presets[preset].brightness),
-    roundness:number(raw.roundness??raw.cornerRadiusRatio,0,0.5,0.15),
-    showHeader:flag('showHeader'),showFooter:flag('showFooter'),showCurrentTime:flag('showCurrentTime'),
-    showElapsedTime:flag('showElapsedTime'),showRemainingTime:flag('showRemainingTime'),
-    showPercentage:flag('showPercentage'),showIntervalCount:flag('showIntervalCount'),
-    showIntervalDuration:flag('showIntervalDuration'),pureDisplay:spec.pure&&flag('pureDisplay',false),
-    brandTiles:layout==='quadrant'&&flag('brandTiles',false),demo:raw.demo===true,
-  };
+  if(pattern!=='spiral')return all;
+  const result=[];
+  let left=0,right=cols-1,top=0,bottom=rows-1;
+  while(left<=right&&top<=bottom){
+    for(let x=left;x<=right;x++)result.push({x,y:top});
+    top++;
+    for(let y=top;y<=bottom;y++)result.push({x:right,y});
+    right--;
+    if(top<=bottom){for(let x=right;x>=left;x--)result.push({x,y:bottom});bottom--;}
+    if(left<=right){for(let y=bottom;y>=top;y--)result.push({x:left,y});left++;}
+  }
+  return result;
 }
-module.exports={configure,layouts,original,editions,presets,reference,modes,traversal,supported};
+function sand(fraction){
+  const make=(rows,amount)=>{
+    const values=[];
+    for(let row=rows.length-1;row>=0;row--){
+      const count=rows[row],mid=(count-1)/2;
+      const cols=Array.from({length:count},(_,i)=>i).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid)||a-b);
+      for(const col of cols)values.push({row,col,count,fill:clamp(amount-values.length)});
+    }
+    return values;
+  };
+  const p=clamp(fraction);
+  return {upper:make([11,9,7,5,3],35*(1-p)),lower:make([3,5,7,9,11],35*p),neck:p>0&&p<1};
+}
+
+module.exports = { order, sand, traversal };
 },
-"moon/model": function (module, require) {
-const {targets,layouts} = require("moon/config");
-const {clamp} = require("calendar/engine");
+"core/units": function (module, require) {
+const minute = 60000;
+const day = 1440 * minute;
+const clamp = value => Math.max(0, Math.min(1, value));
+
+module.exports = { minute, day, clamp };
+},
+"widgets/moon/model": function (module, require) {
+const {targets,layouts} = require("widgets/moon/config");
+const {clamp} = require("core/units");
 
 const DAY = 86400000;
 const LUNATION = 29.530588;
@@ -793,293 +361,10 @@ function curveSamples(start,end,count,illumination) {
 module.exports = {DAY,LUNATION,EPOCH,REACHED,phaseNames,classify,cycleAt,eventAt,snapshot,meanModel,unavailable,
   countdown,refreshDate,curveSamples,meanLight,demoTime};
 },
-"calendar/engine": function (module, require) {
-const { calendar,monthLengths } = require("year/calendar");
-const minute=60000;
-const day=1440*minute;
-const dateCode=(year,month,d)=>+new Date(Date.UTC(year,month-1,d));
-const key=value=>new Date(value).toISOString().slice(0,10);
-const clamp=value=>Math.max(0,Math.min(1,value));
-
-function clock(options, systemLocale) {
-  const language=(options.locale==='system'?systemLocale:options.locale)?.replace(/_/g,'-');
-  let timeZone;
-  let locale;
-  try { locale=new Intl.DateTimeFormat(language).resolvedOptions().locale; } catch { locale='en'; }
-  try { timeZone=new Intl.DateTimeFormat('en',{timeZone:options.timezone==='device'?undefined:options.timezone}).resolvedOptions().timeZone; }
-  catch { timeZone=new Intl.DateTimeFormat().resolvedOptions().timeZone; }
-  const fallback=options.timezone!=='device' && (()=>{try { new Intl.DateTimeFormat('en',{timeZone:options.timezone}); return false; } catch { return true; }})();
-  const fields=new Intl.DateTimeFormat('en-GB',{timeZone,calendar:'gregory',numberingSystem:'latn',
-    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-  const local=new Intl.DateTimeFormat(locale,{timeZone,calendar:'gregory',hour:'2-digit',minute:'2-digit',
-    hourCycle:options.timeFormat==='12h'?'h12':'h23'});
-  const fmt=(pattern,instant,zone=timeZone)=>new Intl.DateTimeFormat(locale,{timeZone:zone,calendar:'gregory',...pattern}).format(instant);
-  function parts(instant) {
-    const o=Object.fromEntries(fields.formatToParts(instant).map(entry=>[entry.type,entry.value]));
-    return {year:+o.year,month:+o.month,day:+o.day,hour:+o.hour%24,minute:+o.minute,second:+o.second};
-  }
-  const civil=(p)=>dateCode(p.year,p.month,p.day);
-  function stamp(instant) {
-    const p=parts(instant);
-    return civil(p)+(p.hour*60+p.minute)*minute+p.second*1000;
-  }
-  const offset=(instant)=>stamp(instant)-Math.floor(instant/1000)*1000;
-  function instant(civilTime) {
-    const offsets=[...new Set([-2,-1,0,1,2].map(index=>offset(civilTime+index*day)))];
-    const candidates=offsets.map(value=>civilTime-value).sort((a,b)=>a-b);
-    const exact=candidates.find(value=>stamp(value)===civilTime);
-    if(exact!==undefined)return exact;
-    // For a skipped local time, move forward by the DST gap.
-    return candidates.filter(value=>stamp(value)>civilTime).sort((a,b)=>stamp(a)-stamp(b))[0] ?? candidates.at(-1);
-  }
-  function gridRange(civilDay,startHour,endHour,interval) {
-    const left=civilDay+startHour*60*minute;
-    const right=civilDay+endHour*60*minute;
-    const lo=instant(left), hi=instant(right);
-    if(hi<=lo)return {lo,hi,slots:[]};
-    const slots=Array.from({length:Math.round((right-left)/(interval*minute))},(_,i)=>({
-      label:new Intl.DateTimeFormat(locale,{timeZone:'UTC',hour:'2-digit',minute:'2-digit',
-        hourCycle:options.timeFormat==='12h'?'h12':'h23'}).format(left+i*interval*minute),
-      spans:[], minutes:0,
-    }));
-    // Partition elapsed time at offset transitions, then intersect each wall-clock bucket.
-    let segmentStart=lo;
-    let active=offset(lo);
-    function catchSpans(from,to,z){
-      for(const [i,bucket] of slots.entries()){
-        const start=Math.max(from,left+i*interval*minute-z);
-        const end=Math.min(to,left+(i+1)*interval*minute-z);
-        if(end>start){bucket.minutes+=(end-start)/minute;bucket.spans.push({start,end});}
-      }
-    }
-    for(let probe=Math.min(hi,lo+60*minute);probe<=hi;probe=Math.min(hi,probe+60*minute)){
-      const next=offset(probe);
-      if(next!==active){
-        let loEdge=Math.floor((probe-60*minute)/1000);
-        let hiEdge=Math.ceil(probe/1000);
-        loEdge=Math.max(loEdge,Math.floor(segmentStart/1000));
-        while(hiEdge-loEdge>1){
-          const middle=Math.floor((hiEdge+loEdge)/2);
-          if(offset(middle*1000)===active)loEdge=middle;
-          else hiEdge=middle;
-        }
-        const boundary=hiEdge*1000;
-        catchSpans(segmentStart,boundary,active);
-        segmentStart=boundary;
-        active=next;
-      }
-      if(probe===hi)break;
-    }
-    catchSpans(segmentStart,hi,active);
-    return {lo,hi,slots};
-  }
-  return {timeZone,locale,fallback,parts,civil,stamp,instant,gridRange,
-    time:value=>local.format(value),fmt, civilLabel:(value,pattern)=>fmt(pattern,value,'UTC')};
-}
-
-function monthGrid(civil,weekStart) {
-  const date=new Date(civil);
-  const year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
-  const start=dateCode(year,month,1);
-  const length=monthLengths(year)[month-1];
-  const offset=(new Date(start).getUTCDay()+(weekStart==='monday'?6:0))%7;
-  const rows=Math.ceil((offset+length)/7);
-  return {start,end:start+length*day,length,rows,cells:Array.from({length:rows*7},(_,i)=>({
-    date:start+(i-offset)*day,day:i-offset+1,inside:i>=offset&&i<offset+length,row:Math.floor(i/7),column:i%7,
-  }))};
-}
-
-function occupied(events,start,end,options) {
-  const rows=events.filter(e=>(!options.excludeAllDayFromOccupancy||!e.allDay)&&(!options.excludeFreeEventsFromOccupancy||!e.free))
-    .map(e=>({start:Math.max(start,e.start),end:Math.min(end,e.end)})).filter(e=>e.end>e.start).sort((a,b)=>a.start-b.start);
-  let total=0;
-  let last=null;
-  for(const event of rows){
-    if(!last||event.start>last.end){
-      if(last)total+=last.end-last.start;
-      last=event;
-    }else last.end=Math.max(last.end,event.end);
-  }
-  return (total+(last?last.end-last.start:0))/minute;
-}
-function overlaps(e,start,end){return e.start<end&&(e.end>start||e.start===e.end&&e.start>=start);}
-function chooseEvent(events,now,horizon,preferOngoing){
-  const timed=events.filter(e=>!e.allDay&&e.start<horizon).sort((a,b)=>a.start-b.start||a.end-b.end);
-  const doing=timed.filter(e=>e.start<=now&&e.end>now);
-  if(preferOngoing&&doing.length)return {state:'ongoing',event:doing[0],additional:doing.length-1};
-  const event=timed.find(e=>e.start>now);
-  return event?{state:'upcoming',event,additional:0}:{state:'clear',event:null,additional:0};
-}
-function placeTracks(events,lo,hi,limit=Infinity){
-  const trackEnds=[];
-  const all=[];
-  const sorted=events.filter(e=>!e.allDay&&overlaps(e,lo,hi)).map(e=>({...e,from:Math.max(lo,e.start),to:Math.min(hi,e.end)}))
-    .sort((a,b)=>a.from-b.from||b.to-a.to);
-  let group=[];
-  let groupEnd=-Infinity;
-  const finish=()=>{for(const e of group)e.columns=trackEnds.length;};
-  for(const event of sorted){
-    if(event.from>=groupEnd){finish();group=[];trackEnds.length=0;groupEnd=-Infinity;}
-    let track=trackEnds.findIndex(end=>end<=event.from);
-    if(track<0)track=trackEnds.length;
-    trackEnds[track]=Math.max(event.from+1,event.to);
-    groupEnd=Math.max(groupEnd,trackEnds[track]);
-    const entry={...event,track,overlap:false};
-    for(const prior of group)if(prior.to>event.from&&event.to>prior.from){prior.overlap=true;entry.overlap=true;}
-    group.push(entry);
-    all.push(entry);
-  }
-  finish();
-  return {blocks:all.filter(e=>e.track<limit),overflow:all.filter(e=>e.track>=limit).length};
-}
-
-function refreshDate(now,c,model,enabled){
-  const layout=model.spec;
-  const cap=c.instant(model.today+day);
-  const interval=(enabled||layout.access==='required'||model.continuous)?now+layout.minutes*minute:Infinity;
-  const boundaries=enabled?model.events.flatMap(event=>[event.start,event.end]).filter(v=>v>now):[];
-  return new Date(Math.min(cap,interval,...boundaries));
-}
-function duration(amount){
-  if(amount==null)return '—';
-  const n=Math.max(0,Math.round(amount));
-  return n>=60?(Math.floor(n/60)+'H '+String(n%60).padStart(2,'0')+'M'):n+'M';
-}
-function modelFor(now,c,o,source,spec) {
-  const date=c.parts(now),today=c.civil(date),grid=monthGrid(today,o.weekStart);
-  const cal=calendar(date.year,date.month,date.day,o.weekStart);
-  const startWeek=today-cal.weekday*day;
-  const events=source.events || [];
-  const data=source.status==='available';
-  const bounds=t=>[c.instant(t),c.instant(t+day)];
-  function summary(t){
-    const [lo,hi]=bounds(t);
-    const list=events.filter(e=>overlaps(e,lo,hi));
-    return {date:t,lo,hi,events:list,count:data?list.length:null,occupied:data?occupied(list,lo,hi,o):null};
-  }
-  const current=summary(today);
-  const week=Array.from({length:7},(_,i)=>summary(startWeek+i*day));
-  const monthly=Array.from({length:grid.length},(_,i)=>summary(grid.start+i*day));
-  const window=(value,start=o.startHour,end=o.endHour)=>({lo:c.instant(value+start*60*minute),hi:c.instant(value+end*60*minute)});
-  const work=window(today);
-  const workingMinutes=(work.hi-work.lo)/minute;
-  const workingOccupied=data?occupied(events,work.lo,work.hi,o):null;
-  const horizon=c.instant(c.stamp(now)+o.upcomingHorizonDays*day);
-  const upcoming=chooseEvent(events,now,horizon,o.preferOngoingEvent);
-  const period=upcoming.event?Math.max(0,(upcoming.state==='ongoing'?upcoming.event.end-now:upcoming.event.start-now)/minute):null;
-  const progress=o.progressMode==='continuous'?clamp((now-c.instant(grid.start))/(c.instant(grid.end)-c.instant(grid.start))):date.day/grid.length;
-  const slotData=(civil,start,end,step)=>{
-    const {slots}=c.gridRange(civil,start,end,step);
-    return slots.map(slot=>({...slot,fraction:!data||slot.minutes===0?null:clamp(slot.spans.reduce((sum,span)=>
-      sum+occupied(events,span.start,span.end,o),0)/slot.minutes)}));
-  };
-  return {
-    now,c,date,today,grid,cal,source,data,events,current,week,monthly,work,workingMinutes,workingOccupied,upcoming,period,progress,
-    weekCount:data?new Set(week.flatMap(entry=>entry.events.map(e=>e.key))).size:null,
-    upcomingList:events.filter(e=>!e.allDay&&e.start>now&&e.start<horizon),
-    monthDays:data?monthly.filter(entry=>entry.count>0).length:null,
-    slotData,spec,continuous:o.progressMode==='continuous'&&['mosaic','mosaic-mini','orbit'].includes(o.layout),
-  };
-}
-module.exports={ clock,monthGrid,occupied,overlaps,chooseEvent,placeTracks,refreshDate,modelFor,duration,day,minute,key,clamp };
-},
-"year/calendar": function (module, require) {
-const dayMs = 86400000;
-const monthNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-const leap = year => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-const monthLengths = year => [31, leap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-function utc(year, month, day) {
-  const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  return +date;
-}
-
-function calendar(year, month, day, weekStart = 'monday') {
-  const lengths = monthLengths(year);
-  if (!Number.isInteger(year) || year < 1 || year > 9999 || !Number.isInteger(month) || month < 1 || month > 12 ||
-      !Number.isInteger(day) || day < 1 || day > lengths[month - 1]) {
-    throw new RangeError('Invalid Gregorian date');
-  }
-  const totalDays = leap(year) ? 366 : 365;
-  const completedDays = (utc(year, month, day) - utc(year, 1, 1)) / dayMs;
-  const firstWeekday = new Date(utc(year, 1, 1)).getUTCDay();
-  const offset = (firstWeekday + (weekStart === 'sunday' ? 0 : 6)) % 7;
-  const weekday = (completedDays + offset) % 7;
-  const current = utc(year, month, day);
-  const thursday = current + (3 - ((new Date(current).getUTCDay() + 6) % 7)) * dayMs;
-  const isoYear = new Date(thursday).getUTCFullYear();
-  const isoWeek = 1 + Math.floor((thursday - utc(isoYear, 1, 1)) / (7 * dayMs));
-  let start = 0;
-  const months = lengths.map((length, index) => {
-    const result = {
-      length, start, label: monthNames[index], active: index === month - 1,
-      fraction: Math.min(1, Math.max(0, (completedDays - start) / length)),
-    };
-    start += length;
-    return result;
-  });
-  return {
-    year, month, day, months, totalDays, completedDays, dayOfYear: completedDays + 1,
-    futureDays: totalDays - completedDays - 1, daysIncludingToday: totalDays - completedDays,
-    fraction: completedDays / totalDays, completedMonths: month - 1, isLeapYear: leap(year),
-    monthProgress: months[month - 1].fraction, weekStart, offset, weekday, isoWeek, isoYear,
-    weekColumns: Math.ceil((offset + totalDays) / 7),
-  };
-}
-
-function percentage(fraction, precision = 0) {
-  const factor = 10 ** precision;
-  const rounded = Math.max(0, Math.round(fraction * 100 * factor));
-  const value = Math.min(fraction < 1 ? 100 * factor - 1 : 100 * factor, rounded) / factor;
-  return value.toFixed(precision) + '%';
-}
-
-function yearAt(now, options) {
-  const local = () => [now.getFullYear(), now.getMonth() + 1, now.getDate()];
-  let formatter;
-  if (options.timezone !== 'device') {
-    try {
-      formatter = new Intl.DateTimeFormat('en-GB', {
-        timeZone: options.timezone, calendar: 'gregory', year: 'numeric', month: 'numeric', day: 'numeric',
-      });
-    } catch {
-      // Invalid fixed zones fall back to the device calendar.
-    }
-  }
-  const fieldsAt = instant => {
-    const fields = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
-    return [Number(fields.year), Number(fields.month), Number(fields.day)];
-  };
-  const model = calendar(...(formatter ? fieldsAt(now) : local()), options.weekStart);
-  const localMidnight = new Date(now);
-  localMidnight.setHours(24, 0, 0, 0);
-  let refresh = localMidnight;
-  if (formatter) {
-    const current = model.day + '/' + model.month + '/' + model.year;
-    const sameDay = instant => fieldsAt(instant).reverse().join('/') === current;
-    let left = +now;
-    let right = left + 3600000;
-    while (sameDay(right)) {
-      left = right;
-      right += 3600000;
-    }
-    while (right - left > 1) {
-      const middle = Math.floor((left + right) / 2);
-      if (sameDay(middle)) left = middle;
-      else right = middle;
-    }
-    refresh = new Date(right);
-  }
-  return { ...model, refresh, timezoneFallback: options.timezone !== 'device' && !formatter };
-}
-
-module.exports = { calendar, monthLengths, leap, percentage, yearAt };
-},
-"moon/provider": function (module, require) {
-const astronomy = require("moon/vendor/astronomy");
-const {targets} = require("moon/config");
-const {DAY,REACHED,classify,cycleAt,eventAt,snapshot,meanModel,unavailable,curveSamples,meanLight,demoTime} = require("moon/model");
+"widgets/moon/provider": function (module, require) {
+const astronomy = require("widgets/moon/vendor/astronomy");
+const {targets} = require("widgets/moon/config");
+const {DAY,REACHED,classify,cycleAt,eventAt,snapshot,meanModel,unavailable,curveSamples,meanLight,demoTime} = require("widgets/moon/model");
 
 const VERSION = '2.1.19';
 let cachedCurve;
@@ -1144,7 +429,7 @@ function readMoon(now,o,api=astronomy) {
 }
 module.exports = {readMoon,ephemeris,VERSION};
 },
-"moon/vendor/astronomy": function (module, require) {
+"widgets/moon/vendor/astronomy": function (module, require) {
 const exports = module.exports;
 /*
  MIT
@@ -1485,14 +770,14 @@ EARTH_GM+MOON_GM),GravitySimulator.AddAcceleration(b.a,b.r,this.curr.gravitators
 GravitySimulator.AddAcceleration=function(a,b,c,d){var e=c.x-b.x,f=c.y-b.y;b=c.z-b.z;c=e*e+f*f+b*b;d/=c*Math.sqrt(c);a.x+=e*d;a.y+=f*d;a.z+=b*d};GravitySimulator.prototype.Duplicate=function(){var a={};for(b in this.curr.gravitators)a[b]=this.curr.gravitators[b].clone();var b=[];for(var c=$jscomp.makeIterator(this.curr.bodies),d=c.next();!d.done;d=c.next())b.push(d.value.clone());return new GravSimEndpoint(this.curr.time,a,b)};
 $jscomp.global.Object.defineProperties(GravitySimulator.prototype,{OriginBody:{configurable:!0,enumerable:!0,get:function(){return this.originBody}},Time:{configurable:!0,enumerable:!0,get:function(){return this.curr.time}}});exports.GravitySimulator=GravitySimulator;var GravSimEndpoint=function(a,b,c){this.time=a;this.gravitators=b;this.bodies=c};
 },
-"moon/face": function (module, require) {
-const {drawing} = require("clock/drawing");
-const {glyphs} = require("clock/font");
-const {order} = require("day/engine");
-const {clock} = require("calendar/engine");
-const {original,accents} = require("moon/config");
-const {phaseNames,countdown} = require("moon/model");
-const {diskCells,ringPoint,ringCells,rankFill} = require("moon/geometry");
+"widgets/moon/face": function (module, require) {
+const {drawing} = require("rendering/drawing");
+const {glyphs} = require("typography/glyphs");
+const {order} = require("components/matrix");
+const {clock} = require("core/calendar-clock");
+const {original,accents} = require("widgets/moon/config");
+const {phaseNames,countdown} = require("widgets/moon/model");
+const {diskCells,ringPoint,ringCells,rankFill} = require("components/radial");
 
 const ice='#BEDCFF', green='#74FF98', shadow='#151515', earth='#343B46', tile='#101010';
 const shortPhases=['NEW','WAX C','FIRST','WAX G','FULL','WAN G','LAST','WAN C'];
@@ -1787,159 +1072,172 @@ function render(o,m,width,height,density=2) {
 }
 module.exports = {render};
 },
-"day/engine": function (module, require) {
-const {clock,day,minute,clamp}=require("calendar/engine");
+"rendering/drawing": function (module, require) {
+const { original } = require("themes/original");
+const { reference } = require("rendering/frames");
 
-function parseClock(value){
-  if(typeof value!=='string'||!/^\d{2}:\d{2}$/.test(value))return null;
-  const [h,m]=value.split(':').map(Number);
-  return h<=24 && m<60 && (h!==24||m===0) ? h*60+m : null;
-}
-function progressAt(now,start,end){
-  const duration=end-start;
-  if(!Number.isFinite(duration)||duration<=0)return null;
-  const elapsed=Math.max(0,Math.min(duration,now-start));
-  return {start,end,duration,elapsed,remaining:duration-elapsed,fraction:elapsed/duration,
-    state:now<start?'before':now>=end?'complete':'active'};
-}
-function resolve(now,c,o){
-  const today=c.civil(c.parts(now));
-  const midnight=c.instant(today),nextMidnight=c.instant(today+day);
-  const pairs={'full-day':['00:00','24:00'],'waking-hours':[o.wakeTime,o.bedTime],
-    'working-hours':[o.workStart,o.workEnd],custom:[o.customStart,o.customEnd]};
-  const [startText,endText]=pairs[o.mode];
-  const a=parseClock(startText),b=parseClock(endText);
-  const invalid={state:'invalid',startText,endText,today,midnight,nextMidnight,fraction:0,
-    elapsed:0,remaining:0,duration:0,nextStart:null};
-  if(a===null||b===null||a===1440||a===b)return invalid;
-  const overnight=b<a;
-  const make=(offset)=>[c.instant(today+offset*day+a*minute),c.instant(today+(offset+(overnight?1:0))*day+b*minute)];
-  const current=make(0);
-  const prior=make(-1);
-  let bounds=current;
-  if(overnight&&now<current[0]&&(now<prior[1]||o.overnightGapState==='complete'))bounds=prior;
-  const result=progressAt(now,...bounds);
-  if(!result)return invalid;
-  const nextStart=now<current[0]?current[0]:make(1)[0];
-  return {...result,startText,endText,today,midnight,nextMidnight,nextStart,overnight};
-}
-function percentage(p,precision){
-  const x=clamp(p);
-  if(precision===1)return (x===1?100:Math.min(99.9,x*100)).toFixed(1);
-  return String(Math.floor(x*100));
-}
-function durations(value,remaining=false){
-  const total=Math.max(0,remaining?Math.ceil(value/minute):Math.floor(value/minute));
-  return {hours:Math.floor(total/60),minutes:total%60,total};
-}
-function cells(progress,count,direction='elapsed'){
-  const p=clamp(progress);
-  const amount=(direction==='remaining'?1-p:p)*count;
-  const current=p<1?Math.floor(p*count):-1;
-  return Array.from({length:count},(_,i)=>({index:i,
-    fill:direction==='remaining'?clamp(amount-(count-1-i)):clamp(amount-i),current:i===current}));
-}
-function dimensions(count,family){
-  const sizes=family==='small'?{16:[8,2],24:[8,3],48:[8,6],96:[12,8],144:[12,12]}:
-    {24:[8,3],48:[12,4],96:[16,6],144:[24,6],288:[36,8],1440:[60,24]};
-  return sizes[count]||[16,6];
-}
-function order(cols,rows,pattern){
-  const all=Array.from({length:cols*rows},(_,i)=>({x:i%cols,y:Math.floor(i/cols)}));
-  if(pattern==='vertical')return all.sort((a,b)=>a.x-b.x||a.y-b.y);
-  if(pattern==='reverse')return all.reverse();
-  if(pattern==='serpentine')return all.sort((a,b)=>a.y-b.y||(a.y%2?b.x-a.x:a.x-b.x));
-  if(pattern==='center-out'){
-    const centerX=(cols-1)/2,centerY=(rows-1)/2;
-    const distance=cell=>(cell.x-centerX)**2+(cell.y-centerY)**2;
-    return all.sort((a,b)=>distance(a)-distance(b)||a.y-b.y||a.x-b.x);
-  }
-  if(pattern!=='spiral')return all;
-  const result=[];
-  let left=0,right=cols-1,top=0,bottom=rows-1;
-  while(left<=right&&top<=bottom){
-    for(let x=left;x<=right;x++)result.push({x,y:top});
-    top++;
-    for(let y=top;y<=bottom;y++)result.push({x:right,y});
-    right--;
-    if(top<=bottom){for(let x=right;x>=left;x--)result.push({x,y:bottom});bottom--;}
-    if(left<=right){for(let y=bottom;y>=top;y--)result.push({x:left,y});left++;}
-  }
-  return result;
-}
-function sand(fraction){
-  const make=(rows,amount)=>{
-    const values=[];
-    for(let row=rows.length-1;row>=0;row--){
-      const count=rows[row],mid=(count-1)/2;
-      const cols=Array.from({length:count},(_,i)=>i).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid)||a-b);
-      for(const col of cols)values.push({row,col,count,fill:clamp(amount-values.length)});
-    }
-    return values;
-  };
-  const p=clamp(fraction);
-  return {upper:make([11,9,7,5,3],35*(1-p)),lower:make([3,5,7,9,11],35*p),neck:p>0&&p<1};
-}
-const names=['NIGHT','MORNING','AFTERNOON','EVENING'];
-function phasesFor(now,c,o,window){
-  if(window.state==='invalid')return null;
-  let entries;
-  if(Array.isArray(o.phases)){
-    if(o.phases.length!==4)return null;
-    const raw=o.phases.map((phase,i)=>({start:parseClock(phase?.start),end:parseClock(phase?.end),
-      name:typeof phase?.name==='string'?phase.name.trim().slice(0,22)||names[i]:names[i]}));
-    if(raw.some(x=>x.start===null||x.end===null||x.start===1440||x.start===x.end))return null;
-    // Unroll midnight crossings and require exact coverage of the chosen wall-clock window.
-    const start=parseClock(window.startText),stop=parseClock(window.endText);
-    const spanEnd=stop<start?stop+1440:stop;
-    const date=c.civil(c.parts(window.start));
-    let cursor=start;
-    entries=raw.map(x=>{
-      const a=x.start<start?x.start+1440:x.start;
-      const b=x.end<=a?x.end+1440:x.end;
-      const valid=a===cursor&&b<=spanEnd;
-      cursor=b;
-      return {...x,start:c.instant(date+a*minute),end:c.instant(date+b*minute),valid};
+function drawing(options, width, height, density, theme = original) {
+  const [refWidth, refHeight] = options.referenceSize || reference[options.family];
+  const scale = Math.min(width / refWidth, height / refHeight);
+  const originX = (width - refWidth * scale) / 2;
+  const originY = (height - refHeight * scale) / 2;
+  const halos = [];
+  const cores = [];
+  const inactive = [];
+  const overlays = [];
+  const snap = value => Math.round(value * density) / density;
+  const physicalPixel = 1 / (density * scale);
+
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+    const left = snap(originX + x * scale);
+    const top = snap(originY + y * scale);
+    layer.push({
+      type: 'rect', x: left, y: top,
+      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
+      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
+      color, alpha, radius: radius * scale,
     });
-    if(cursor!==spanEnd||entries.some(x=>!x.valid))return null;
-  }else if(o.mode==='full-day'||!o.useEqualCustomWindowPhases){
-    const start=o.mode==='full-day'?window.today:c.civil(c.parts(window.start));
-    entries=names.map((name,i)=>({name,start:c.instant(start+i*6*60*minute),end:c.instant(start+(i+1)*6*60*minute)}));
-    if(o.mode!=='full-day'){
-      entries=entries.map(x=>({...x,start:Math.max(x.start,window.start),end:Math.min(x.end,window.end)}));
-      if(entries.some(x=>x.end<=x.start)||entries[0].start!==window.start||entries.at(-1).end!==window.end)return null;
+  }
+
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (intensity === 0) {
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
+      return;
     }
-  }else entries=names.map((name,i)=>({name:'PHASE '+(i+1),start:window.start+i*window.duration/4,end:window.start+(i+1)*window.duration/4}));
-  if(entries.some(x=>x.end<=x.start))return null;
-  return entries.map(entry=>({...entry,...progressAt(now,entry.start,entry.end)}));
+    const brightness = intensity * options.brightness;
+    if (glow > 0) {
+      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
+        const spread = Math.min(w, h) * expansion;
+        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
+          color, glow * brightness * opacity, radius + spread);
+      }
+    }
+    shape(cores, x, y, w, h, color, brightness, radius);
+  }
+
+  function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
+    });
+  }
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, theme.divider);
+  }
+
+  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
+  const rectangle = (...args) => shape(overlays, ...args);
+  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
 }
-function nextCell(now,start,end,count){
-  if(!Number.isInteger(count)||count<1||end<=start||now>=end)return null;
-  if(now<start)return start;
-  return Math.max(now+1,Math.ceil(start+(Math.floor((now-start)*count/(end-start))+1)*(end-start)/count));
-}
-function refresh(now,m,o){
-  const times=[m.nextMidnight,m.start,m.end,m.nextStart,...(m.phases||[]).flatMap(x=>[x.start,x.end])];
-  const discrete=o.pureDisplay&&!o.fractionalFill&&['grid-144','mosaic-mini','meridian','orbit-mini','stack','pulse','quadrant'].includes(o.layout);
-  if(!discrete)times.push((Math.floor(now/minute)+1)*minute);
-  let n=o.resolution||(['meridian','orbit-mini','duality','awake'].includes(o.layout)?48:24);
-  if(['pulse','quadrant'].includes(o.layout)){
-    n=o.layout==='pulse'?12:6;
-    for(const phase of m.phases||[])times.push(nextCell(now,phase.start,phase.end,n));
-  }else times.push(nextCell(now,m.start,m.end,n));
-  return new Date(Math.min(...times.filter(ms=>Number.isFinite(ms)&&ms>now)));
-}
-function dayModel(now,o){
-  const c=clock(o);
-  const window=resolve(now,c,o);
-  const phases=['pulse','quadrant'].includes(o.layout)?phasesFor(now,c,o,window):[];
-  const m={...window,now,c,mode:o.mode,phases,phaseError:phases===null};
-  return {...m,refresh:refresh(now,m,o)};
-}
-module.exports={parseClock,progressAt,resolve,percentage,durations,cells,dimensions,order,sand,phasesFor,nextCell,refresh,dayModel};
+
+module.exports = { drawing };
 },
-"moon/geometry": function (module, require) {
-const {clamp} = require("calendar/engine");
+"typography/glyphs": function (module, require) {
+const glyphs = {
+  '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
+  '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
+  '2': '01110/10001/00001/00010/00100/01000/11111'.split('/'),
+  '3': '11110/00001/00001/01110/00001/00001/11110'.split('/'),
+  '4': '00010/00110/01010/10010/11111/00010/00010'.split('/'),
+  '5': '11111/10000/11110/00001/00001/10001/01110'.split('/'),
+  '6': '01110/10000/10000/11110/10001/10001/01110'.split('/'),
+  '7': '11111/00001/00010/00100/01000/01000/01000'.split('/'),
+  '8': '01110/10001/10001/01110/10001/10001/01110'.split('/'),
+  '9': '01110/10001/10001/01111/00001/00001/01110'.split('/'),
+  'P': '11110/10001/10001/11110/10000/10000/10000'.split('/'),
+  'A': '01110/10001/10001/11111/10001/10001/10001'.split('/'),
+  'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
+};
+
+module.exports = { glyphs };
+},
+"core/calendar-clock": function (module, require) {
+const { minute, day } = require("core/units");
+const dateCode = (year, month, d) => +new Date(Date.UTC(year, month - 1, d));
+
+function clock(options, systemLocale) {
+  const language=(options.locale==='system'?systemLocale:options.locale)?.replace(/_/g,'-');
+  let timeZone;
+  let locale;
+  try { locale=new Intl.DateTimeFormat(language).resolvedOptions().locale; } catch { locale='en'; }
+  try { timeZone=new Intl.DateTimeFormat('en',{timeZone:options.timezone==='device'?undefined:options.timezone}).resolvedOptions().timeZone; }
+  catch { timeZone=new Intl.DateTimeFormat().resolvedOptions().timeZone; }
+  const fallback=options.timezone!=='device' && (()=>{try { new Intl.DateTimeFormat('en',{timeZone:options.timezone}); return false; } catch { return true; }})();
+  const fields=new Intl.DateTimeFormat('en-GB',{timeZone,calendar:'gregory',numberingSystem:'latn',
+    year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+  const local=new Intl.DateTimeFormat(locale,{timeZone,calendar:'gregory',hour:'2-digit',minute:'2-digit',
+    hourCycle:options.timeFormat==='12h'?'h12':'h23'});
+  const fmt=(pattern,instant,zone=timeZone)=>new Intl.DateTimeFormat(locale,{timeZone:zone,calendar:'gregory',...pattern}).format(instant);
+  function parts(instant) {
+    const o=Object.fromEntries(fields.formatToParts(instant).map(entry=>[entry.type,entry.value]));
+    return {year:+o.year,month:+o.month,day:+o.day,hour:+o.hour%24,minute:+o.minute,second:+o.second};
+  }
+  const civil=(p)=>dateCode(p.year,p.month,p.day);
+  function stamp(instant) {
+    const p=parts(instant);
+    return civil(p)+(p.hour*60+p.minute)*minute+p.second*1000;
+  }
+  const offset=(instant)=>stamp(instant)-Math.floor(instant/1000)*1000;
+  function instant(civilTime) {
+    const offsets=[...new Set([-2,-1,0,1,2].map(index=>offset(civilTime+index*day)))];
+    const candidates=offsets.map(value=>civilTime-value).sort((a,b)=>a-b);
+    const exact=candidates.find(value=>stamp(value)===civilTime);
+    if(exact!==undefined)return exact;
+    // For a skipped local time, move forward by the DST gap.
+    return candidates.filter(value=>stamp(value)>civilTime).sort((a,b)=>stamp(a)-stamp(b))[0] ?? candidates.at(-1);
+  }
+  function gridRange(civilDay,startHour,endHour,interval) {
+    const left=civilDay+startHour*60*minute;
+    const right=civilDay+endHour*60*minute;
+    const lo=instant(left), hi=instant(right);
+    if(hi<=lo)return {lo,hi,slots:[]};
+    const slots=Array.from({length:Math.round((right-left)/(interval*minute))},(_,i)=>({
+      label:new Intl.DateTimeFormat(locale,{timeZone:'UTC',hour:'2-digit',minute:'2-digit',
+        hourCycle:options.timeFormat==='12h'?'h12':'h23'}).format(left+i*interval*minute),
+      spans:[], minutes:0,
+    }));
+    // Partition elapsed time at offset transitions, then intersect each wall-clock bucket.
+    let segmentStart=lo;
+    let active=offset(lo);
+    function catchSpans(from,to,z){
+      for(const [i,bucket] of slots.entries()){
+        const start=Math.max(from,left+i*interval*minute-z);
+        const end=Math.min(to,left+(i+1)*interval*minute-z);
+        if(end>start){bucket.minutes+=(end-start)/minute;bucket.spans.push({start,end});}
+      }
+    }
+    for(let probe=Math.min(hi,lo+60*minute);probe<=hi;probe=Math.min(hi,probe+60*minute)){
+      const next=offset(probe);
+      if(next!==active){
+        let loEdge=Math.floor((probe-60*minute)/1000);
+        let hiEdge=Math.ceil(probe/1000);
+        loEdge=Math.max(loEdge,Math.floor(segmentStart/1000));
+        while(hiEdge-loEdge>1){
+          const middle=Math.floor((hiEdge+loEdge)/2);
+          if(offset(middle*1000)===active)loEdge=middle;
+          else hiEdge=middle;
+        }
+        const boundary=hiEdge*1000;
+        catchSpans(segmentStart,boundary,active);
+        segmentStart=boundary;
+        active=next;
+      }
+      if(probe===hi)break;
+    }
+    catchSpans(segmentStart,hi,active);
+    return {lo,hi,slots};
+  }
+  return {timeZone,locale,fallback,parts,civil,stamp,instant,gridRange,
+    time:value=>local.format(value),fmt, civilLabel:(value,pattern)=>fmt(pattern,value,'UTC')};
+}
+
+module.exports = { clock, dateCode };
+},
+"components/radial": function (module, require) {
+const {clamp} = require("core/units");
 
 const gridCache = new Map();
 const ringCache = new Map();
@@ -2010,5 +1308,5 @@ function load(id) {
   }
   return cache[id].exports;
 }
-return load("moon/native");
+return load("widgets/moon/native");
 })().run(defaultParameter);

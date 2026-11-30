@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { configure, editions, layouts, original, presets, reference } = require('../src/clock/config');
-const { clockModel, zonedTime } = require('../src/clock/time');
-const { glyphs } = require('../src/clock/font');
-const { drawFace, ringLevels } = require('../src/clock/face');
-const { deviceSize } = require('../src/clock/native');
+const { configure, editions, layouts, original, presets, reference } = require('../src/widgets/clock/config');
+const { clockModel, zonedTime } = require('../src/widgets/clock/time');
+const { glyphs } = require('../src/typography/glyphs');
+const { drawFace, ringLevels } = require('../src/widgets/clock/face');
+const { deviceSize } = require('../src/platform/scriptable/image');
 
 const sample = new Date('2026-11-29T13:51:00Z');
 

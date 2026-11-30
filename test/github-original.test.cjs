@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { configure, layouts, palettes, presets, reference } = require('../src/github/config');
-const { normalizeDays, periodFor, dates, validDate, dayList, stats, streaks, intensity, chartScale } = require('../src/github/calendar');
-const { classify, fetchGitHub, viewModel } = require('../src/github/provider');
-const { composition, icons, hubRegions, orbitPoints } = require('../src/github/face');
-const { demo } = require('../src/github/demo');
+const { configure, layouts, palettes, presets, reference } = require('../src/widgets/github/config');
+const { normalizeDays, periodFor, dates, validDate, dayList, stats, streaks, intensity, chartScale } = require('../src/widgets/github/calendar');
+const { classify, fetchGitHub, viewModel } = require('../src/widgets/github/provider');
+const { composition, icons, hubRegions, orbitPoints } = require('../src/widgets/github/face');
+const { demo } = require('../src/widgets/github/demo');
 
 const now = Date.parse('2026-11-29T12:00:00Z');
 const today = '2026-11-29';

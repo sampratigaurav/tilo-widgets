@@ -4,16 +4,16 @@
 
 DOT / tilo Original is a collection of dot-matrix Home Screen widgets for Scriptable on iPhone.
 
-| Script | Displays |
-| --- | --- |
-| [Clock](dist/clock.js) | Local time, with a 12-hour or 24-hour display |
-| [Battery](dist/battery.js) | Battery level and charging status when available |
-| [Day Progress](dist/day-progress.js) | Elapsed share of the current local day |
-| [Year Progress](dist/year-progress.js) | Elapsed share of the current local calendar year |
+## Install Tilo Original on iPhone
+
+1. Install Scriptable. Choose an Original widget below and copy the entire standalone script into a new Scriptable script.
+2. Run it once in the app to preview it and complete any setup described in the category guide.
+3. Add a Scriptable widget to the Home Screen in a size supported by that layout. Long-press it, tap **Edit Widget**, and select your script.
+4. To customize it, download the matching Studio HTML file and open it in a browser. Copy its configuration JSON into the widget’s **Parameter** field. The category guide explains settings that also require in-app setup.
 
 ## Original Clock
 
-Stage 3.1 adds eight clock layouts for Small and Medium. Use the [standalone Original Clock](dist/Tilo-Clock.js), configure it with the [offline Clock Studio](dist/Clock-Studio.html), and follow the [Original Clock guide](docs/original-clock.md). The table above links to the Phase 1 clock for existing setups and Large widgets.
+Stage 3.1 adds eight clock layouts for Small and Medium. Use the [standalone Original Clock](dist/Tilo-Clock.js), configure it with the [offline Clock Studio](dist/Clock-Studio.html), and follow the [Original Clock guide](docs/original-clock.md). The Phase 1 section below links to the legacy Clock for existing setups and Large widgets.
 
 ## Original Weather
 
@@ -21,11 +21,11 @@ Stage 3.2 adds ten Small and Medium weather layouts. Get the [standalone Origina
 
 ## Original Year
 
-Stage 3.3 adds twelve offline Small and Medium calendar-year layouts. Get the [standalone Original Year script](dist/Tilo-Year.js), open the [Year Studio](dist/Year-Studio.html), or read the [Original Year guide](docs/original-year.md). The Phase 1 Year Progress script remains in the table above.
+Stage 3.3 adds twelve offline Small and Medium calendar-year layouts. Get the [standalone Original Year script](dist/Tilo-Year.js), open the [Year Studio](dist/Year-Studio.html), or read the [Original Year guide](docs/original-year.md). The Phase 1 Year Progress script remains in the Phase 1 section below.
 
 ## Original Battery
 
-Stage 3.4 adds twelve offline Small and Medium battery layouts. Get the [standalone Original Battery script](dist/Tilo-Battery.js), open the [Battery Studio](dist/Battery-Studio.html), or read the [Original Battery guide](docs/original-battery.md). The Phase 1 Battery script remains in the table above.
+Stage 3.4 adds twelve offline Small and Medium battery layouts. Get the [standalone Original Battery script](dist/Tilo-Battery.js), open the [Battery Studio](dist/Battery-Studio.html), or read the [Original Battery guide](docs/original-battery.md). The Phase 1 Battery script remains in the Phase 1 section below.
 
 ## Original GitHub
 
@@ -51,7 +51,14 @@ Stage 3.9 adds 24 Small, Medium and Large layouts with local events, recurrence,
 
 Stage 3.10 adds 30 Small, Medium and Large layouts for civil age, birthdays, milestones and explicitly chosen visualization horizons. Install the [standalone Original Life script](dist/Tilo-Life.js), open the [offline Life Studio](dist/Life-Studio.html), or read the [Original Life guide](docs/original-life.md).
 
-## Install on iPhone
+## Phase 1 scripts and settings
+
+| Script | Displays |
+| --- | --- |
+| [Clock](dist/clock.js) | Local time, with a 12-hour or 24-hour display |
+| [Battery](dist/battery.js) | Battery level and charging status when available |
+| [Day Progress](dist/day-progress.js) | Elapsed share of the current local day |
+| [Year Progress](dist/year-progress.js) | Elapsed share of the current local calendar year |
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
 2. In Scriptable, tap **+**, paste the script, and give it a distinct name, such as **Tilo Clock**. Run it in the app to preview the small layout.
@@ -82,12 +89,14 @@ npm run check:dist
 npm test
 ```
 
-- `src/providers.js` prepares clock, battery and calendar data.
-- `src/font.js` and `src/sizing.js` define the matrix glyphs and layout.
-- `src/renderer.js` draws the matrix and builds the widget.
-- `src/theme.js` resolves parameters and reads the original Tilo color tokens in `brand/tilo.json`.
-- `src/scriptable.js` handles preview and Home Screen execution.
-- `scripts/build.cjs` generates four standalone files. Commit regenerated `dist/` files with changes to source.
+- `src/widgets/` contains the ten Original categories and their layout registries, providers, and entry points.
+- `src/rendering/`, `src/typography/`, `src/components/`, and `src/core/` contain shared drawing, glyphs, geometry, and date logic.
+- `src/themes/original.js` defines Original’s colors, LED editions, and illumination presets.
+- `src/platform/` draws the same commands on Scriptable and browser Canvas.
+- `scripts/original-entries.cjs` lists the ten generated script and Studio pairs. Commit regenerated `dist/` files alongside source changes.
+- `npm run check:studios` checks the ten offline Studios with Chrome. Set `CHROME_BIN` if Chrome is installed in a different location.
+
+See the [release checklist](docs/release-checklist.md) for device verification and packaging.
 
 ## Phase 1 status
 

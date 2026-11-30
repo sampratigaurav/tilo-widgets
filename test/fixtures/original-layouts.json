@@ -1,0 +1,880 @@
+{
+  "clock": {
+    "defaults": {
+      "small": "stack",
+      "medium": "signature"
+    },
+    "entries": {
+      "signature": {
+        "id": "TC-M01",
+        "family": "medium",
+        "commands": "0ee920e79f08fb3744d60b25c6a637f09c1e2c8afc2d4c6c02fb07fb718aa935"
+      },
+      "orbit": {
+        "id": "TC-M02",
+        "family": "medium",
+        "commands": "57f3bcc76b949e31dffe84b79a24f58026f59d5d8d0208530670d3067155e96e"
+      },
+      "timeline": {
+        "id": "TC-M03",
+        "family": "medium",
+        "commands": "7e5f2fe344fcdf342be77c037e1e853cec36fb1b4df418a4351104692908303d"
+      },
+      "dual": {
+        "id": "TC-M04",
+        "family": "medium",
+        "commands": "479aadf969a35b784d467a992538b27d587df1b486d233e61cf31df3a5ebb4e4"
+      },
+      "stack": {
+        "id": "TC-S01",
+        "family": "small",
+        "commands": "5f90aa0fcc0d6466dba1d3c6efdac90ac6c0eff549c5eaa54a27864bf9e7885d"
+      },
+      "compact": {
+        "id": "TC-S02",
+        "family": "small",
+        "commands": "d07052967ee26a271513e55ea451d4529d995803d653de87d87d2fe4c63424de"
+      },
+      "orbit-mini": {
+        "id": "TC-S03",
+        "family": "small",
+        "commands": "8739d694827b67f9dd49a6a5f4516eeaba3152668b1e2c83ebc502e74dca2d0a"
+      },
+      "modular": {
+        "id": "TC-S04",
+        "family": "small",
+        "commands": "2a0bbc44c1ba47f8a1043dbe256d7f9261ff999fe6e7403f323ba3896cb4c9f4"
+      }
+    }
+  },
+  "weather": {
+    "defaults": {
+      "small": "atmos-mini",
+      "medium": "atmos"
+    },
+    "entries": {
+      "atmos": {
+        "id": "TW-M01",
+        "family": "medium",
+        "commands": "f7f4c3fee70d3939d731a965bc8b9e6a87a90ce4b5d31edfe550c4cd2f5287cf"
+      },
+      "forecast": {
+        "id": "TW-M02",
+        "family": "medium",
+        "commands": "896d07e23092c5a31f6a7110859f24680d9c3c47a6a7fbf23d16505d441f1438"
+      },
+      "thermal": {
+        "id": "TW-M03",
+        "family": "medium",
+        "commands": "0241b79e28245e7c6ee11bdbca21694c0c7caa2a35377def9ddc92f46533c73d"
+      },
+      "rain-radar": {
+        "id": "TW-M04",
+        "family": "medium",
+        "commands": "311b358ae46020226919401dca49c1e76b77d0fc069a23312a273241ace78bda"
+      },
+      "solstice": {
+        "id": "TW-M05",
+        "family": "medium",
+        "commands": "1a2ad6222e8c128ed08ea6bb2078a6224f0f3bac534e77b5cf308df7d7fd7521"
+      },
+      "observatory": {
+        "id": "TW-M06",
+        "family": "medium",
+        "commands": "dddc42cfc1e3f6d0c97fc2bf0f0c68cd1d7d152c6a03931a94caf6f3732e124d"
+      },
+      "atmos-mini": {
+        "id": "TW-S01",
+        "family": "small",
+        "commands": "2dec56098fa84298f976a2b0f41003b60d1992ad768b9dbb3068647799b638a3"
+      },
+      "sky": {
+        "id": "TW-S02",
+        "family": "small",
+        "commands": "a0a8a96888c5b490838d3b30c9545643928d10f91c2f5a6525bcdaf3893b8cba"
+      },
+      "rain-gauge": {
+        "id": "TW-S03",
+        "family": "small",
+        "commands": "e4a254392d37c1513cfb5409bb3eb59cb73de592be6481b0870b25c30a8e55cf"
+      },
+      "horizon": {
+        "id": "TW-S04",
+        "family": "small",
+        "commands": "53ca2b9ccf45cedb5a05e91158170a0eb242fdf18419b53ac93e3c1e932cd013"
+      }
+    }
+  },
+  "year": {
+    "defaults": {
+      "small": "epoch-mini",
+      "medium": "epoch"
+    },
+    "entries": {
+      "epoch": {
+        "id": "TY-M01",
+        "family": "medium",
+        "commands": "ef665a09468891c945af8807b6432c1179567c17ad3c8fe1432cec988b013503"
+      },
+      "odyssey": {
+        "id": "TY-M02",
+        "family": "medium",
+        "commands": "6b2ad867215c1394adcf75bbc0b45057c5ef686a2d522fd4521b559e2fa0bfe5"
+      },
+      "almanac": {
+        "id": "TY-M03",
+        "family": "medium",
+        "commands": "00ac4d65b83b36b85f5cc03d46ce06d9c52dccf2c2238355380d96dd3fe03c1f"
+      },
+      "meridian": {
+        "id": "TY-M04",
+        "family": "medium",
+        "commands": "9c3a218a3a5bd8c1aa658603f14cda1e83d212f03fe5b9d4ec5316dd120f084c"
+      },
+      "chronicle": {
+        "id": "TY-M05",
+        "family": "medium",
+        "commands": "4cf3518390aa305488c0be4343674d5b9a06eb7b4afa3f805c3eb016cc74e3d1"
+      },
+      "hourglass": {
+        "id": "TY-M06",
+        "family": "medium",
+        "commands": "b13c3fed29fa1b5912440ca0d645643138471072adfa3dfdb7dbd650730c578e"
+      },
+      "epoch-mini": {
+        "id": "TY-S01",
+        "family": "small",
+        "commands": "e210a5f1802ebb2fabf036247c5e055fc375ba9b8099f9cc06a6f1851ffb2c65"
+      },
+      "orbit-year": {
+        "id": "TY-S02",
+        "family": "small",
+        "commands": "06555810726e0853cda0d00eae04e9f5159968baca216de99c75f90eb7b66ed2"
+      },
+      "percent": {
+        "id": "TY-S03",
+        "family": "small",
+        "commands": "40d1f5a35e115b79535b79e3c9332184596cdc667be6d7ff34bfb2676053eca2"
+      },
+      "countdown": {
+        "id": "TY-S04",
+        "family": "small",
+        "commands": "d34e53f53d0f4dcde96573666105f2d3bfff7a7db6e86b054c537f7cb340f981"
+      },
+      "chapters": {
+        "id": "TY-S05",
+        "family": "small",
+        "commands": "6fdf255d71ef2f5119544e9381a52dd91422d4053d5d8d7be6af01ff33f7366d"
+      },
+      "sand": {
+        "id": "TY-S06",
+        "family": "small",
+        "commands": "24db2f3c09936738c219e2aaa15f145ccfd0afa004af4abae61ef7c012260b17"
+      }
+    }
+  },
+  "battery": {
+    "defaults": {
+      "small": "power-mini",
+      "medium": "power"
+    },
+    "entries": {
+      "power": {
+        "id": "TB-M01",
+        "family": "medium",
+        "commands": "2a070e668e65387b90ab344a9ad9e5df1b9124648f68f49bc36f6d6600155b82"
+      },
+      "reactor": {
+        "id": "TB-M02",
+        "family": "medium",
+        "commands": "0dd8322862e4d4aed949875bbc997c47e2aac59d63f5f976847383818bf37db0"
+      },
+      "cell": {
+        "id": "TB-M03",
+        "family": "medium",
+        "commands": "8a9ae3b5a53b4dfafccd0768e6c91bd17743f4abbd3831b8f8b9b1121276c544"
+      },
+      "voltage": {
+        "id": "TB-M04",
+        "family": "medium",
+        "commands": "b6553d9f57f9843eb2962446b20c48d575268583fe0b01d6af75bf8389f54f36"
+      },
+      "dynamo": {
+        "id": "TB-M05",
+        "family": "medium",
+        "commands": "bf95e317add4d26254abdf6797da855d9504d2658b2c72abc473c5a355caf692"
+      },
+      "reserve": {
+        "id": "TB-M06",
+        "family": "medium",
+        "commands": "81d17690e6308060d3b25e8c6cd24db4989a47e1db612301f9001b91e17a09a3"
+      },
+      "power-mini": {
+        "id": "TB-S01",
+        "family": "small",
+        "commands": "08747ac39d9e17244cc03dcb9e4b62b7504283bd4c63e43b7616635653cd0913"
+      },
+      "core": {
+        "id": "TB-S02",
+        "family": "small",
+        "commands": "4aebc03463374c6e6c74271adcaa27614988a60f45ac923d13baef7fd78dba6e"
+      },
+      "cell-mini": {
+        "id": "TB-S03",
+        "family": "small",
+        "commands": "cd15bfe6b0c77d4e9553b4a2149f317eef5ac0b3361ece7a3572e6279d31b334"
+      },
+      "cartridge": {
+        "id": "TB-S04",
+        "family": "small",
+        "commands": "67cf91c384fa4b5fab3c2c239e01f1f89d75ff1dde3d1665deac46ccd52c6612"
+      },
+      "bolt": {
+        "id": "TB-S05",
+        "family": "small",
+        "commands": "f05e18a2b097c457cd6ad55a5d4bf9cf8e7d3fcb1386229986e30203386471b1"
+      },
+      "stack": {
+        "id": "TB-S06",
+        "family": "small",
+        "commands": "a4b2701b189819b886d9e6bfa06764492d3a5b411bdba628bfa99e32fcca82df"
+      }
+    }
+  },
+  "github": {
+    "defaults": {
+      "medium": "commit",
+      "large": "observatory"
+    },
+    "entries": {
+      "commit": {
+        "id": "TG-M01",
+        "family": "medium",
+        "commands": "6019273eec00b1519ca1a8155ecdb42677352123ea193d3a7587f4c207568a1b"
+      },
+      "streak": {
+        "id": "TG-M02",
+        "family": "medium",
+        "commands": "85ad39b21e55c2b33afae0ddbd143353c2a131902b0fc1a498f7aa26d0315437"
+      },
+      "pulse": {
+        "id": "TG-M03",
+        "family": "medium",
+        "commands": "09e670f0a58199b4ae6e5c02e71651906f29ebe55486651e5dcf49a2baea8ab5"
+      },
+      "terminal-core": {
+        "id": "TG-M04",
+        "family": "medium",
+        "commands": "a30e373ea14b53f41a66f6ec60be0b486b8170bb7f13f3ce5d6302cc0ae5111c"
+      },
+      "orbit-code": {
+        "id": "TG-M05",
+        "family": "medium",
+        "commands": "9b4d60e1967263aac91c597652706fff4c1bdecacbffb01806f622df73834077"
+      },
+      "repository": {
+        "id": "TG-M06",
+        "family": "medium",
+        "commands": "a0eadd378117d78b37ba575262a5d851a0b69f7cbb7bc2445686929085b3adaa"
+      },
+      "signal": {
+        "id": "TG-M08",
+        "family": "medium",
+        "commands": "ebe9e4fbd94bd7d7f77a2e9413947b2c25f5c553abc96b411d923100ce98ac0a"
+      },
+      "observatory": {
+        "id": "TG-L01",
+        "family": "large",
+        "commands": "7e19467f1fae25ff005d1f23262963b862b5a1b537d7fb17e5af5fe00fb789dc"
+      },
+      "chronicle": {
+        "id": "TG-L02",
+        "family": "large",
+        "commands": "4e4110405bae197903d9c9bf35680d099b49046ae4dc50e6db0e2014471d95a2"
+      },
+      "command-center": {
+        "id": "TG-L03",
+        "family": "large",
+        "commands": "1b773e46fba35b4696bccd9f83e90fd0596c3a65a985bb29c4ecc6098235c374"
+      },
+      "atlas": {
+        "id": "TG-L04",
+        "family": "large",
+        "commands": "364dfac870299a1b42513a6b8614a3b329dcede75f26c06193069aee98ef1a3b"
+      },
+      "repository-hub": {
+        "id": "TG-L05",
+        "family": "large",
+        "commands": "09112fa4b74e57ae47c9aac11696d9d7d3831a0140a6fa8bf258fe3ba1d2983a"
+      },
+      "discipline": {
+        "id": "TG-L06",
+        "family": "large",
+        "commands": "4f65db69fa93c0f4fb7847628f3e92c31bea87217c901aae89aa818f0fb75808"
+      }
+    }
+  },
+  "calendar": {
+    "defaults": {
+      "small": "date",
+      "medium": "signature",
+      "large": "command"
+    },
+    "entries": {
+      "date": {
+        "id": "TC-S01",
+        "family": "small",
+        "commands": "90baf17aca3a0091303ed1b95ab5e37f56d0c6026ea5f5a20cf394b04d64b277"
+      },
+      "pocket": {
+        "id": "TC-S02",
+        "family": "small",
+        "commands": "0ba5ece83bf2556d7fa4a76edce1d7b12e56cdf9aafcf73ef1c67fe67754225f"
+      },
+      "mosaic-mini": {
+        "id": "TC-S03",
+        "family": "small",
+        "commands": "41795226f4a75d55ee7320dcfec103a30ff8e02f81547340ae322455072134ac"
+      },
+      "next": {
+        "id": "TC-S04",
+        "family": "small",
+        "commands": "ccfb46724d494826b17a97c031ba2cfc968985800a85c58e5a170733c8ec2a8c"
+      },
+      "week-mini": {
+        "id": "TC-S05",
+        "family": "small",
+        "commands": "dc2e669e661b62b70497e3f63578155408e8344a199ddc5d33f53e64d21714c9"
+      },
+      "load-mini": {
+        "id": "TC-S06",
+        "family": "small",
+        "commands": "984db757ab9e1f9fc5f3b7f4e99396cc4bade4938d77c76428f50466ea04aa27"
+      },
+      "signature": {
+        "id": "TC-M01",
+        "family": "medium",
+        "commands": "f3cc5a41e4453b591ad72198be92852176917aa8dc65e61b1b4c7b55c0431138"
+      },
+      "agenda": {
+        "id": "TC-M02",
+        "family": "medium",
+        "commands": "c2761af7eeb0691ab83aa3d90f8204e24f6d4b33fd2468e8e7785e3a654d5cf3"
+      },
+      "timeline": {
+        "id": "TC-M03",
+        "family": "medium",
+        "commands": "f2e4087d10950bd963af45594918847e68fe475cff0aeb30f6ec7ba1a91fd84a"
+      },
+      "mosaic": {
+        "id": "TC-M04",
+        "family": "medium",
+        "commands": "081d0dc546e63fd7323a9fa9443c8151a7e6af27d87a399685cf91ee7cd4b184"
+      },
+      "weekline": {
+        "id": "TC-M05",
+        "family": "medium",
+        "commands": "07e3bbf5edfc8697f24ac600efe99c50f2c79642043707d2587b60dc48cbf804"
+      },
+      "horizon": {
+        "id": "TC-M06",
+        "family": "medium",
+        "commands": "8bba4fd9cc7c419921e1a2aa8524a5e70784773392c148ee6acd0bbad8ce0b4b"
+      },
+      "command": {
+        "id": "TC-L01",
+        "family": "large",
+        "commands": "484cb24c065a34ef3b6deacb8b872e49f16eec97a2d9e29dbe1352f13f1503d6"
+      },
+      "planner": {
+        "id": "TC-L02",
+        "family": "large",
+        "commands": "59c045d2d20e3e78f4e6276a87f1bf61370c864f8746d328666f531eb82e0223"
+      },
+      "chronicle": {
+        "id": "TC-L03",
+        "family": "large",
+        "commands": "eca13c26c1ffe03c1689681c94f8f219cd85eada5f5b2cc4f81c5dd383a0b039"
+      },
+      "rhythm": {
+        "id": "TC-L04",
+        "family": "large",
+        "commands": "247bbc9910b5c58f8edf3d62bf8004c6037d701921e84a8ea7bdeaa764afa7ae"
+      },
+      "orbit": {
+        "id": "TC-L05",
+        "family": "large",
+        "commands": "05a19c9d28f82c0679a0bd72925b7c952173ded417375be0ba464c46c42185e1"
+      },
+      "observatory": {
+        "id": "TC-L06",
+        "family": "large",
+        "commands": "f25b5feedac1882c5b9b906760e106cd2aa78f082b721a31c18c7e5a90690477"
+      }
+    }
+  },
+  "day": {
+    "defaults": {
+      "small": "percent",
+      "medium": "continuum"
+    },
+    "entries": {
+      "continuum": {
+        "id": "TD-M01",
+        "family": "medium",
+        "commands": "ab047ff989b483422189e93363d249f167a7311af0b9a47d54e210d125230933"
+      },
+      "meridian": {
+        "id": "TD-M02",
+        "family": "medium",
+        "commands": "42cc1ac29d37130f11c9fc89aa0e96d35e03b77bfe0f4d36d19cea8b00056c2b"
+      },
+      "hourglass": {
+        "id": "TD-M03",
+        "family": "medium",
+        "commands": "4cd9834c0ed3f709865ec74a64add3e146da731055644eaf38f7960e742bbf13"
+      },
+      "horizon": {
+        "id": "TD-M04",
+        "family": "medium",
+        "commands": "ce76a5de349ba5517a64fc00c649461d2b3909550a9428b09388f0404cbdd1a2"
+      },
+      "duality": {
+        "id": "TD-M05",
+        "family": "medium",
+        "commands": "edef03b945e3e33564a39c0369631f4dd705505c76b3d09001d19028cda2d60f"
+      },
+      "awake": {
+        "id": "TD-M06",
+        "family": "medium",
+        "commands": "983a773359978fbbbd1245ada2579269893fca88e3dc8d4f9e882187c92e1c6a"
+      },
+      "grid-144": {
+        "id": "TD-M07",
+        "family": "medium",
+        "commands": "2325c7d4295015a2625a28e52bcc57e7d0abd9017d92fe74fe4cf8c534293c9a"
+      },
+      "pulse": {
+        "id": "TD-M08",
+        "family": "medium",
+        "commands": "2c554faf7f2e11094b113cbc6998cfba6f7d4097e95bd004f617ae1cf912957c"
+      },
+      "percent": {
+        "id": "TD-S01",
+        "family": "small",
+        "commands": "16efe3e88f372348d4562ecb1beb79b9b86a3f1227f3783e458758957382d719"
+      },
+      "orbit-mini": {
+        "id": "TD-S02",
+        "family": "small",
+        "commands": "66b3d24e0125e494082e3ac6d489c384d1919a125bb4f571bb1ad6adb1d2822e"
+      },
+      "mosaic-mini": {
+        "id": "TD-S03",
+        "family": "small",
+        "commands": "f7a7cb2bd784088a0a97b55a628525b238aa058d7ddeac57bce2209273b001f7"
+      },
+      "remaining": {
+        "id": "TD-S04",
+        "family": "small",
+        "commands": "c96bfadfc102348c20b0da484884d7d764583ed2bec359c346381148d25ae94a"
+      },
+      "sand": {
+        "id": "TD-S05",
+        "family": "small",
+        "commands": "3edef6a254747917b7e415a44ec305e1cfaf6e46fcf7d4c57aadd554df7a5839"
+      },
+      "awake-mini": {
+        "id": "TD-S06",
+        "family": "small",
+        "commands": "8104f1cd50cc9e677bebe97e627bcdfad5958c4601beb0d95787f1665a712307"
+      },
+      "stack": {
+        "id": "TD-S07",
+        "family": "small",
+        "commands": "4f3e63e8ee94cde07e475fd8f534d3bde1451a2c16769e28f2f330675549f35b"
+      },
+      "quadrant": {
+        "id": "TD-S08",
+        "family": "small",
+        "commands": "0b18a1670a84051f38403d18d52b96be27d3cded1169297476c1ce40b0ed1a16"
+      }
+    }
+  },
+  "moon": {
+    "defaults": {
+      "small": "luna-mini",
+      "medium": "luna"
+    },
+    "entries": {
+      "luna": {
+        "id": "TM-M01",
+        "family": "medium",
+        "commands": "5722df277b46ea90fbe108da91574473a3ce9c060a40562edc6b17c47b0aee86"
+      },
+      "orbital": {
+        "id": "TM-M02",
+        "family": "medium",
+        "commands": "cc8a65f808879977d3f69838888f4f824545595510735ffebf1c96b8e05d1308"
+      },
+      "phases": {
+        "id": "TM-M03",
+        "family": "medium",
+        "commands": "d553b351f964b5fdef45549397708b009cc88ff57ae8a32579f008f71e024cd2"
+      },
+      "terminator": {
+        "id": "TM-M04",
+        "family": "medium",
+        "commands": "6d3995749640241c7ed83dd874abd6f2aad508d3679a5520cbbe2c6bcc5c5e83"
+      },
+      "selene": {
+        "id": "TM-M05",
+        "family": "medium",
+        "commands": "51809d448b54502782dd9a8ee32413c035b362691d029b44d5d7611b44481446"
+      },
+      "eclipse": {
+        "id": "TM-M06",
+        "family": "medium",
+        "commands": "21d88a1ab660eed23f26843d59ffc383c8e168f69fa25860e607c6b2f2924e88"
+      },
+      "lunation": {
+        "id": "TM-M07",
+        "family": "medium",
+        "commands": "490e9ed2840fac81bba0e39759641a8e0601ebb62601aab3fa28e72c75d5af54"
+      },
+      "observatory": {
+        "id": "TM-M08",
+        "family": "medium",
+        "commands": "0bf7bf5fcf49355e57d7623444d5241f85a5909859e88d8bcd8d730457e93d55"
+      },
+      "luna-mini": {
+        "id": "TM-S01",
+        "family": "small",
+        "commands": "d5ef3affa2d73e8ceaf0e3e5eb3e640e967e38508bd945e49c07956201002b3e"
+      },
+      "crescent": {
+        "id": "TM-S02",
+        "family": "small",
+        "commands": "8f089f6d828e6893e49ee5890d1a010acbbd85e6901f1a47998642f01309424a"
+      },
+      "orbit-mini": {
+        "id": "TM-S03",
+        "family": "small",
+        "commands": "637137be2ef0568f4bce887a4dbc48b81eb289026cebc58a7425c535b1e3dc69"
+      },
+      "phase-mini": {
+        "id": "TM-S04",
+        "family": "small",
+        "commands": "d7462a86e7eb38deadb38bd01f3b7b5e05f7c0a7a03a7b33bf6737f93d917b61"
+      },
+      "full-moon": {
+        "id": "TM-S05",
+        "family": "small",
+        "commands": "fafbab5665c79701eef6980cb5377f9b11a71bac0b1bd780cb3c3f225c4571f1"
+      },
+      "lunar-age": {
+        "id": "TM-S06",
+        "family": "small",
+        "commands": "9f8ff5d8ec7b62beba418cd5e2de4951fb8587cc32274589ad9f6bf7407df8d1"
+      },
+      "halo": {
+        "id": "TM-S07",
+        "family": "small",
+        "commands": "39f26cf1c339959b8f1557708394268e529bc3abc09feff56f6433758b950bac"
+      },
+      "monolith": {
+        "id": "TM-S08",
+        "family": "small",
+        "commands": "7dc383660d7ef46b4faad63deaf5358edc16a2168f5e045c6200bba0976704e5"
+      }
+    }
+  },
+  "countdown": {
+    "defaults": {
+      "small": "days",
+      "medium": "epoch",
+      "large": "observatory"
+    },
+    "entries": {
+      "epoch": {
+        "id": "TC-M01",
+        "family": "medium",
+        "commands": "9a495a58c8c6f39572ee7796ed6c31f00db1b16430fedcd5aed66a4bf22ba380"
+      },
+      "journey": {
+        "id": "TC-M02",
+        "family": "medium",
+        "commands": "1c10ab776244d8ca167b3ab9113337902ade14729b7f230509afe9aa4b7ca9c7"
+      },
+      "orbit": {
+        "id": "TC-M03",
+        "family": "medium",
+        "commands": "e506ee06b6e240006989c212422766be38efe950b7f5a022c1736ca503515a09"
+      },
+      "hourglass": {
+        "id": "TC-M04",
+        "family": "medium",
+        "commands": "94922957031c0aac3a062a2de5b8c133c56a12fe4441e9ee4037cfb403498fb7"
+      },
+      "chronos": {
+        "id": "TC-M05",
+        "family": "medium",
+        "commands": "e8d1d856575b3efbda59fc3e622c1d3f9914d48012f6ef1361219a2e5478396b"
+      },
+      "horizon": {
+        "id": "TC-M06",
+        "family": "medium",
+        "commands": "29d3abdfac091afe560f2347b6f9048a50f6c1c03ba3defd533e195928efdb47"
+      },
+      "milestone": {
+        "id": "TC-M07",
+        "family": "medium",
+        "commands": "e7df99c2b294cad02188eaa5c7fc4c55469742c0810634fe2dd699107b015fce"
+      },
+      "timeline": {
+        "id": "TC-M08",
+        "family": "medium",
+        "commands": "c17437654751cba04dd91dca0742699cff5b574fbaec78f500dca9287d6b6bfd"
+      },
+      "since": {
+        "id": "TC-M09",
+        "family": "medium",
+        "commands": "64746c2b54a79bb35b2f0527e05f1d949ef54cea4cfd01257ba8ee08e3827b65"
+      },
+      "duality": {
+        "id": "TC-M10",
+        "family": "medium",
+        "commands": "274ed734685d7310a5d2884f68227c3bd0a80af5e133f945a864b8095d86babd"
+      },
+      "days": {
+        "id": "TC-S01",
+        "family": "small",
+        "commands": "c9e10b60d54744c8509e32a9374d25005433517d7f4b2452719a586bb3e47f3a"
+      },
+      "orbit-mini": {
+        "id": "TC-S02",
+        "family": "small",
+        "commands": "d47cdae282d7b995c9bb69ce6ae459fa89836f7cc8260832e999cd37ffd48ef9"
+      },
+      "mosaic": {
+        "id": "TC-S03",
+        "family": "small",
+        "commands": "e696ff086957cf124b28a57fa1ec288dd27cf7e8dbe1ad9cb1871eca6a47c022"
+      },
+      "sand": {
+        "id": "TC-S04",
+        "family": "small",
+        "commands": "737adb1cc99c90425b348a453db0731c6140b0adc353a3103234d3ed2a02c7a7"
+      },
+      "moment": {
+        "id": "TC-S05",
+        "family": "small",
+        "commands": "b5e4acfefdca8915ba2b289fac9edec512a4935d8ee9efcf93ebcfb82e4645d5"
+      },
+      "since-mini": {
+        "id": "TC-S06",
+        "family": "small",
+        "commands": "adf93e47c0226ad4f5f9ff0754ff6e41f8ca5f6019ff703e2c86360e50b91b72"
+      },
+      "stack": {
+        "id": "TC-S07",
+        "family": "small",
+        "commands": "a04ac72cf5d43f7699c1d5dd76da8cf1852ed2aa313cafd4fead2527ed2c6e65"
+      },
+      "deadline": {
+        "id": "TC-S08",
+        "family": "small",
+        "commands": "b7c81f20b7a86bbdfbb32590e9487012d69a50dfbfd91c4eb021a302377f757c"
+      },
+      "observatory": {
+        "id": "TC-L01",
+        "family": "large",
+        "commands": "4f997427c03e0eb2911911c9e86ae9738ffae98b83cad1f51c19ebff16c68eaa"
+      },
+      "atlas": {
+        "id": "TC-L02",
+        "family": "large",
+        "commands": "655e794a44b7506482bc530a63bcb2dec3239cc9caf5bcb8bc8b7294714ff1d5"
+      },
+      "calendar": {
+        "id": "TC-L03",
+        "family": "large",
+        "commands": "d6644d9e5a32cbd370fd6a2952271417f21ec310517ae0bec010cb7f8676f895"
+      },
+      "command-center": {
+        "id": "TC-L04",
+        "family": "large",
+        "commands": "ccbe761ddfde3192cf5490733b561a4c66dd7ebafdb072c610a47fd1695dccdf"
+      },
+      "chronicle": {
+        "id": "TC-L05",
+        "family": "large",
+        "commands": "bac48f694154670905ba9db2d2e9263b375180a2c725749182c74089d9ee4f6b"
+      },
+      "momentum": {
+        "id": "TC-L06",
+        "family": "large",
+        "commands": "0a0651822b1cf4358fd7ff8eef9b753f6ce2ec8295ba8bf81fa40b1a6658627f"
+      }
+    }
+  },
+  "life": {
+    "defaults": {
+      "small": "age",
+      "medium": "existence",
+      "large": "atlas"
+    },
+    "entries": {
+      "age": {
+        "id": "TL-S01",
+        "family": "small",
+        "commands": "af74eb51b6237908bd726cdf4f3d81623bcd7dc40d18d889aa7b2c620a69009c"
+      },
+      "years-mini": {
+        "id": "TL-S02",
+        "family": "small",
+        "commands": "f598e5756b127cb5481ec3591200e8dfaaabb5c868b2c286f3889869e67d79f0"
+      },
+      "orbit-mini": {
+        "id": "TL-S03",
+        "family": "small",
+        "commands": "d9434334acec051165f4ae74e9e8d67b8fc4f161a5b585df08222109c2d55011"
+      },
+      "days-lived": {
+        "id": "TL-S04",
+        "family": "small",
+        "commands": "b09fb83bdb1e3c309ef6adcb1e0a6d31cefd187570a9541925f6a5583725a761"
+      },
+      "weeks-lived": {
+        "id": "TL-S05",
+        "family": "small",
+        "commands": "5f0b369d5a0ee35456ba15006d4e8a787ed67a05a2afe4fffc4e02a9075a3f20"
+      },
+      "chapter": {
+        "id": "TL-S06",
+        "family": "small",
+        "commands": "24995f53af363dd8e9d1f711c664813b13edb7a9b59d19532d71905a8b3292ed"
+      },
+      "birthday": {
+        "id": "TL-S07",
+        "family": "small",
+        "commands": "c7bdd29a6ecba690d53fc0421b1e780c3c0bd33e29cc76d5b13781aa0f2af66f"
+      },
+      "mosaic": {
+        "id": "TL-S08",
+        "family": "small",
+        "commands": "a671ec246d45c410f15d21a22bb8896deb1bf7a777995786ccd2d780d935e319"
+      },
+      "decade-mini": {
+        "id": "TL-S09",
+        "family": "small",
+        "commands": "bb68831e1f4d882fb1daf10f0da3298670bbca0f49850cc01f9b39a13300c291"
+      },
+      "moment": {
+        "id": "TL-S10",
+        "family": "small",
+        "commands": "7463968d02096f738747098c1869f9f93224bb267efa1ef1f909887290eea44b"
+      },
+      "existence": {
+        "id": "TL-M01",
+        "family": "medium",
+        "commands": "3d06ee70e00144a30d5e0cbecb96e98df1010cb11b4fdf72bd2bc423477b1486"
+      },
+      "years": {
+        "id": "TL-M02",
+        "family": "medium",
+        "commands": "feee9d41024edbfff392e1303ba91971ec3772f4f68d3a9e5146d62d7c22dc43"
+      },
+      "months": {
+        "id": "TL-M03",
+        "family": "medium",
+        "commands": "a83b39780d296bfc48e86bb662df4f991ebf3d99a33d19a21026356aca8462b9"
+      },
+      "decades": {
+        "id": "TL-M04",
+        "family": "medium",
+        "commands": "e96e3e6145fc8b931ab3cd3dac65440d4cce2232a6fda4b5dbab741ee0a47a51"
+      },
+      "orbit": {
+        "id": "TL-M05",
+        "family": "medium",
+        "commands": "fd767e7839fc3d1cbd1f444b3bc4c2884163364375aad7f1bc6ca1acde7a26fa"
+      },
+      "journey": {
+        "id": "TL-M06",
+        "family": "medium",
+        "commands": "f83d070fcb754fa6b55020b8c53c2ff62e4e578ab4699afc3a058302f6de1e24"
+      },
+      "perspective": {
+        "id": "TL-M07",
+        "family": "medium",
+        "commands": "ff4b83284916f956d2571e4cd166946c1e3ed4b5d02f7c4ce0cc68c84bb01aaf"
+      },
+      "birthdays": {
+        "id": "TL-M08",
+        "family": "medium",
+        "commands": "044688aac3a080ec1931559791c83d7ee41cb0e16d0f5e02fc73f2e8b81d88e2"
+      },
+      "chapters": {
+        "id": "TL-M09",
+        "family": "medium",
+        "commands": "f72babbd7f507a74a5f0c92ae5550e940bb3804e9a3d19d8f7743a943fe74b2a"
+      },
+      "continuum": {
+        "id": "TL-M10",
+        "family": "medium",
+        "commands": "16a2c4361e3cbef760a7e6a0409e00bcd619ca92041653c0aa2cd0aba5d02444"
+      },
+      "now": {
+        "id": "TL-M11",
+        "family": "medium",
+        "commands": "6372e0a27e1ec3edf6972cf469241729c67574e696171c63e3f6bb23c944cc83"
+      },
+      "duality": {
+        "id": "TL-M12",
+        "family": "medium",
+        "commands": "06cd67db4c2d48d0d5ea1748237b95db16e59614881f9ef780e3a72bfe69ce2f"
+      },
+      "life-calendar": {
+        "id": "TL-L01",
+        "family": "large",
+        "commands": "fd53cdb573bf57121146ac5fde33e363c2d4fdf6d978bd14ffa53d95e314f044"
+      },
+      "atlas": {
+        "id": "TL-L02",
+        "family": "large",
+        "commands": "99c41b3e0ccd080065c6f07d7e6d76fb5e0f15813c4f915ab5e1ade04c4ed4b1"
+      },
+      "century": {
+        "id": "TL-L03",
+        "family": "large",
+        "commands": "183e800c09aa508d824215dca015cdc6317dad1853d8f15495319606ce717ee0"
+      },
+      "chronicle": {
+        "id": "TL-L04",
+        "family": "large",
+        "commands": "9ddd3bd85e8a090d6d390ef4a96094c5afc1757fc73e8ba210a1c416ee3ccc35"
+      },
+      "decades-dashboard": {
+        "id": "TL-L05",
+        "family": "large",
+        "commands": "1c8ece6dcc6e118874c9e02d230c6772e1029fd3ea4d449ab68f41ab327ecd9c"
+      },
+      "eternity": {
+        "id": "TL-L06",
+        "family": "large",
+        "commands": "853ef2cf727ea121c4965d1817c512499d444ec406709ddb4fc61e0358a35ed2"
+      },
+      "seasons": {
+        "id": "TL-L07",
+        "family": "large",
+        "commands": "02f3c3334fd41fee51d754811c9b960b76fbdcfcbd26d81fe793c38cc8c04a6a"
+      },
+      "reflection": {
+        "id": "TL-L08",
+        "family": "large",
+        "commands": "b717907cf98a59d43dafeb442600eaff31a43c1ad5b4d1004cfdda7cd26eb1cc"
+      }
+    }
+  }
+}

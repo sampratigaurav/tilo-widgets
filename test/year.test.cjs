@@ -3,10 +3,10 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { calendar, yearAt, leap, monthLengths, percentage } = require('../src/year/calendar');
-const { configure, layouts, presets, editions, reference } = require('../src/year/config');
-const { renderYear } = require('../src/year/face');
-const { dayCells, weekCells, ringCells, particles } = require('../src/year/components');
+const { calendar, yearAt, leap, monthLengths, percentage } = require('../src/core/year-calendar');
+const { configure, layouts, presets, editions, reference } = require('../src/widgets/year/config');
+const { renderYear } = require('../src/widgets/year/face');
+const { dayCells, weekCells, ringCells, particles } = require('../src/widgets/year/components');
 
 test('the reference date and every day of a common and leap year conserve counts', () => {
   const ref = calendar(2026, 11, 29);

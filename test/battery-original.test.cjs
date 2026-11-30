@@ -3,11 +3,11 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { configure, layouts, editions, presets, reference, patterns } = require('../src/battery/config');
+const { configure, layouts, editions, presets, reference, patterns } = require('../src/widgets/battery/config');
 const { batteryReading, batteryModel, getBatteryData, segmentFraction, ringActiveCount, matrixCells,
-  needlePoint } = require('../src/battery/model');
-const { renderBattery } = require('../src/battery/face');
-const { icons } = require('../src/battery/icons');
+  needlePoint } = require('../src/widgets/battery/model');
+const { renderBattery } = require('../src/widgets/battery/face');
+const { icons } = require('../src/widgets/battery/icons');
 
 const date = new Date('2026-11-29T08:21:00Z');
 function sample(value, state, options) {

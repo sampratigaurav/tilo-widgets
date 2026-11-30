@@ -57,12 +57,14 @@ figcaption{font-size:13px;color:#eee}
 </main>
 <script>(function () {
 const modules = {
-"day/studio": function (module, require) {
-const {configure,layouts,reference,original,editions,presets,modes,traversal,supported}=require("day/config");
-const {dayModel,parseClock}=require("day/engine");
-const {clock,minute}=require("calendar/engine");
-const {render}=require("day/face");
-const {icons}=require("day/icons");
+"widgets/day/studio": function (module, require) {
+const { paintCommands } = require("platform/browser/canvas");
+const {configure,layouts,reference,original,editions,presets,modes,traversal,supported}=require("widgets/day/config");
+const {dayModel,parseClock}=require("widgets/day/engine");
+const { clock } = require("core/calendar-clock");
+const { minute } = require("core/units");
+const {render}=require("widgets/day/face");
+const {icons}=require("widgets/day/icons");
 
 const form=document.getElementById('controls'), preview=document.getElementById('preview');
 const output=document.getElementById('output'),status=document.getElementById('status');
@@ -131,17 +133,7 @@ function paint(canvas,o,m){
   const [w,h]=reference[o.family],density=3;
   canvas.width=w*density;canvas.height=h*density;canvas.style.aspectRatio=w+' / '+h;
   canvas.setAttribute('aria-label',pretty(o.layout)+' illustrative Day preview');
-  const ctx=canvas.getContext('2d');ctx.scale(density,density);ctx.fillStyle=original.background;ctx.fillRect(0,0,w,h);
-  for(const item of render(o,m,w,h,density)){
-    ctx.fillStyle=item.color;ctx.globalAlpha=item.type==='rect'?item.alpha:1;
-    if(item.type==='rect'){
-      ctx.beginPath();ctx.roundRect(item.x,item.y,item.w,item.h,Math.min(item.radius,item.w/2,item.h/2));ctx.fill();
-    }else{
-      ctx.font=item.size+'px ui-monospace, monospace';ctx.textAlign=item.align;ctx.textBaseline='top';
-      const dx=item.align==='center'?item.w/2:item.align==='right'?item.w:0;
-      ctx.fillText(item.text,item.x+dx,item.y+0.13*item.size,item.w);
-    }
-  }
+  paintCommands(canvas, render(o,m,w,h,density), w, h, density, original);
 }
 function update(){
   const data={};
@@ -220,8 +212,37 @@ for(const [name,map] of Object.entries(icons)){
 }
 reset();
 },
-"day/config": function (module, require) {
-const { original,editions,presets,reference }=require("clock/config");
+"platform/browser/canvas": function (module, require) {
+function paintCommands(canvas, commands, width, height, density, theme) {
+  const context = canvas.getContext('2d');
+  context.scale(density, density);
+  context.fillStyle = theme.background;
+  context.fillRect(0, 0, width, height);
+
+  for (const item of commands) {
+    context.fillStyle = item.color;
+    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
+    if (item.type === 'rect') {
+      context.beginPath();
+      const radius = Math.min(item.radius, item.w / 2, item.h / 2);
+      context.roundRect(item.x, item.y, item.w, item.h, radius);
+      context.fill();
+    } else {
+      const font = item.font === 'system' ? 'system-ui, sans-serif' : 'ui-monospace, monospace';
+      context.font = item.size + 'px ' + font;
+      context.textAlign = item.align;
+      context.textBaseline = 'top';
+      const offset = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
+      context.fillText(item.text, item.x + offset, item.y + item.size * 0.13, item.w);
+    }
+  }
+}
+
+module.exports = { paintCommands };
+},
+"widgets/day/config": function (module, require) {
+const { original, editions, presets } = require("themes/original");
+const { reference } = require("rendering/frames");
 const families={medium:['continuum','meridian','hourglass','horizon','duality','awake','grid-144','pulse'],
   small:['percent','orbit-mini','mosaic-mini','remaining','sand','awake-mini','stack','quadrant']};
 const pure=['meridian','hourglass','horizon','grid-144','pulse','orbit-mini','mosaic-mini','sand','stack','quadrant'];
@@ -230,7 +251,7 @@ const layouts=Object.fromEntries(Object.entries(families).flatMap(([family,keys]
   name,{family,id:'TD-'+family[0].toUpperCase()+'0'+(i+1),pure:pure.includes(name),matrix:matrices[name],
     waking:['awake','awake-mini'].includes(name)},
 ])));
-const traversal=['horizontal','vertical','serpentine','reverse','center-out','spiral'];
+const { traversal } = require("components/matrix");
 const modes=['full-day','waking-hours','working-hours','custom'];
 const supported=[24,48,96,144,288,1440];
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
@@ -298,7 +319,7 @@ function configure(input,family){
 }
 module.exports={configure,layouts,original,editions,presets,reference,modes,traversal,supported};
 },
-"clock/config": function (module, require) {
+"themes/original": function (module, require) {
 const original = Object.freeze({
   background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
   secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
@@ -315,81 +336,68 @@ const presets = {
   neon: { glow: 0.85, brightness: 1 },
   night: { glow: 0.15, brightness: 0.45 },
 };
-const layouts = {
-  signature: { id: 'TC-M01', family: 'medium' },
-  orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
-  timeline: { id: 'TC-M03', family: 'medium', showDate: true, minuteVisualization: 'strip' },
-  dual: { id: 'TC-M04', family: 'medium', format: '24h', showDate: true, showTimezone: true },
-  stack: { id: 'TC-S01', family: 'small' },
-  compact: { id: 'TC-S02', family: 'small', showDate: true },
-  'orbit-mini': { id: 'TC-S03', family: 'small', minuteVisualization: 'ring' },
-  modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
-};
-const defaultLayout = { small: 'stack', medium: 'signature' };
-const reference = { small: [158, 158], medium: [338, 158] };
-const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
-
-function readParameter(value) {
-  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
-  if (typeof value !== 'string') return {};
-  const text = value.trim();
-  if (owns(layouts, text)) return { layout: text };
-  try {
-    const result = JSON.parse(text);
-    return result && typeof result === 'object' && !Array.isArray(result) ? result : {};
-  } catch {
-    return {};
-  }
-}
-
-function configure(input, widgetFamily) {
-  const value = readParameter(input);
-  const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
-    (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
-  const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
-    ? value.layout : defaultLayout[family];
-  const defaults = layouts[layout];
-  const preset = owns(presets, value.preset) ? value.preset : 'soft-glow';
-  const illumination = presets[preset];
-  const number = (key, fallback, min, max) => Number.isFinite(value[key])
-    ? Math.max(min, Math.min(max, value[key])) : fallback;
-  const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
-  const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
-    ? value[key].trim() : fallback;
-  return {
-    layout, family, preset,
-    edition: owns(editions, value.edition) ? value.edition : 'white',
-    color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
-      ? value.color : editions[owns(editions, value.edition) ? value.edition : 'white'],
-    format: ['12h', '24h'].includes(value.format) ? value.format : defaults.format || '12h',
-    timezone: zone('timezone', 'device'),
-    secondaryTimezone: zone('secondaryTimezone', 'UTC'),
-    primaryCity: typeof value.primaryCity === 'string' ? value.primaryCity.trim().slice(0, 32) : '',
-    secondaryCity: typeof value.secondaryCity === 'string' ? value.secondaryCity.trim().slice(0, 32) : '',
-    leadingZero: flag('leadingZero', true),
-    showAMPM: flag('showAMPM', true),
-    showDate: flag('showDate', defaults.showDate || false),
-    showTimezone: flag('showTimezone', defaults.showTimezone || false),
-    showInactivePixels: flag('showInactivePixels', true),
-    showRing: flag('showRing', true),
-    showCenterValue: flag('showCenterValue', true),
-    showModuleLabels: flag('showModuleLabels', true),
-    showOffsets: flag('showOffsets', true),
-    showCityNames: flag('showCityNames', true),
-    showTimeDifference: flag('showTimeDifference', true),
-    orbitMode: ['progress', 'position', 'trail'].includes(value.orbitMode) ? value.orbitMode : 'progress',
-    glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
-      ? defaults.glow : illumination.glow, 0, 1),
-    brightness: number('brightness', illumination.brightness, 0.2, 1),
-    roundness: number('roundness', original.roundness, 0, 0.5),
-    secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
-  };
-}
-
-module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
+module.exports = { original, editions, presets };
 },
-"day/engine": function (module, require) {
-const {clock,day,minute,clamp}=require("calendar/engine");
+"rendering/frames": function (module, require) {
+const reference = { small: [158, 158], medium: [338, 158] };
+
+module.exports = { reference };
+},
+"components/matrix": function (module, require) {
+const { clamp } = require("core/units");
+
+const traversal=['horizontal','vertical','serpentine','reverse','center-out','spiral'];
+
+function order(cols,rows,pattern){
+  const all=Array.from({length:cols*rows},(_,i)=>({x:i%cols,y:Math.floor(i/cols)}));
+  if(pattern==='vertical')return all.sort((a,b)=>a.x-b.x||a.y-b.y);
+  if(pattern==='reverse')return all.reverse();
+  if(pattern==='serpentine')return all.sort((a,b)=>a.y-b.y||(a.y%2?b.x-a.x:a.x-b.x));
+  if(pattern==='center-out'){
+    const centerX=(cols-1)/2,centerY=(rows-1)/2;
+    const distance=cell=>(cell.x-centerX)**2+(cell.y-centerY)**2;
+    return all.sort((a,b)=>distance(a)-distance(b)||a.y-b.y||a.x-b.x);
+  }
+  if(pattern!=='spiral')return all;
+  const result=[];
+  let left=0,right=cols-1,top=0,bottom=rows-1;
+  while(left<=right&&top<=bottom){
+    for(let x=left;x<=right;x++)result.push({x,y:top});
+    top++;
+    for(let y=top;y<=bottom;y++)result.push({x:right,y});
+    right--;
+    if(top<=bottom){for(let x=right;x>=left;x--)result.push({x,y:bottom});bottom--;}
+    if(left<=right){for(let y=bottom;y>=top;y--)result.push({x:left,y});left++;}
+  }
+  return result;
+}
+function sand(fraction){
+  const make=(rows,amount)=>{
+    const values=[];
+    for(let row=rows.length-1;row>=0;row--){
+      const count=rows[row],mid=(count-1)/2;
+      const cols=Array.from({length:count},(_,i)=>i).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid)||a-b);
+      for(const col of cols)values.push({row,col,count,fill:clamp(amount-values.length)});
+    }
+    return values;
+  };
+  const p=clamp(fraction);
+  return {upper:make([11,9,7,5,3],35*(1-p)),lower:make([3,5,7,9,11],35*p),neck:p>0&&p<1};
+}
+
+module.exports = { order, sand, traversal };
+},
+"core/units": function (module, require) {
+const minute = 60000;
+const day = 1440 * minute;
+const clamp = value => Math.max(0, Math.min(1, value));
+
+module.exports = { minute, day, clamp };
+},
+"widgets/day/engine": function (module, require) {
+const { clock } = require("core/calendar-clock");
+const { day, minute, clamp } = require("core/units");
+const { order, sand } = require("components/matrix");
 
 function parseClock(value){
   if(typeof value!=='string'||!/^\d{2}:\d{2}$/.test(value))return null;
@@ -444,42 +452,6 @@ function dimensions(count,family){
   const sizes=family==='small'?{16:[8,2],24:[8,3],48:[8,6],96:[12,8],144:[12,12]}:
     {24:[8,3],48:[12,4],96:[16,6],144:[24,6],288:[36,8],1440:[60,24]};
   return sizes[count]||[16,6];
-}
-function order(cols,rows,pattern){
-  const all=Array.from({length:cols*rows},(_,i)=>({x:i%cols,y:Math.floor(i/cols)}));
-  if(pattern==='vertical')return all.sort((a,b)=>a.x-b.x||a.y-b.y);
-  if(pattern==='reverse')return all.reverse();
-  if(pattern==='serpentine')return all.sort((a,b)=>a.y-b.y||(a.y%2?b.x-a.x:a.x-b.x));
-  if(pattern==='center-out'){
-    const centerX=(cols-1)/2,centerY=(rows-1)/2;
-    const distance=cell=>(cell.x-centerX)**2+(cell.y-centerY)**2;
-    return all.sort((a,b)=>distance(a)-distance(b)||a.y-b.y||a.x-b.x);
-  }
-  if(pattern!=='spiral')return all;
-  const result=[];
-  let left=0,right=cols-1,top=0,bottom=rows-1;
-  while(left<=right&&top<=bottom){
-    for(let x=left;x<=right;x++)result.push({x,y:top});
-    top++;
-    for(let y=top;y<=bottom;y++)result.push({x:right,y});
-    right--;
-    if(top<=bottom){for(let x=right;x>=left;x--)result.push({x,y:bottom});bottom--;}
-    if(left<=right){for(let y=bottom;y>=top;y--)result.push({x:left,y});left++;}
-  }
-  return result;
-}
-function sand(fraction){
-  const make=(rows,amount)=>{
-    const values=[];
-    for(let row=rows.length-1;row>=0;row--){
-      const count=rows[row],mid=(count-1)/2;
-      const cols=Array.from({length:count},(_,i)=>i).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid)||a-b);
-      for(const col of cols)values.push({row,col,count,fill:clamp(amount-values.length)});
-    }
-    return values;
-  };
-  const p=clamp(fraction);
-  return {upper:make([11,9,7,5,3],35*(1-p)),lower:make([3,5,7,9,11],35*p),neck:p>0&&p<1};
 }
 const names=['NIGHT','MORNING','AFTERNOON','EVENING'];
 function phasesFor(now,c,o,window){
@@ -539,13 +511,9 @@ function dayModel(now,o){
 }
 module.exports={parseClock,progressAt,resolve,percentage,durations,cells,dimensions,order,sand,phasesFor,nextCell,refresh,dayModel};
 },
-"calendar/engine": function (module, require) {
-const { calendar,monthLengths } = require("year/calendar");
-const minute=60000;
-const day=1440*minute;
-const dateCode=(year,month,d)=>+new Date(Date.UTC(year,month-1,d));
-const key=value=>new Date(value).toISOString().slice(0,10);
-const clamp=value=>Math.max(0,Math.min(1,value));
+"core/calendar-clock": function (module, require) {
+const { minute, day } = require("core/units");
+const dateCode = (year, month, d) => +new Date(Date.UTC(year, month - 1, d));
 
 function clock(options, systemLocale) {
   const language=(options.locale==='system'?systemLocale:options.locale)?.replace(/_/g,'-');
@@ -623,212 +591,15 @@ function clock(options, systemLocale) {
     time:value=>local.format(value),fmt, civilLabel:(value,pattern)=>fmt(pattern,value,'UTC')};
 }
 
-function monthGrid(civil,weekStart) {
-  const date=new Date(civil);
-  const year=date.getUTCFullYear(),month=date.getUTCMonth()+1;
-  const start=dateCode(year,month,1);
-  const length=monthLengths(year)[month-1];
-  const offset=(new Date(start).getUTCDay()+(weekStart==='monday'?6:0))%7;
-  const rows=Math.ceil((offset+length)/7);
-  return {start,end:start+length*day,length,rows,cells:Array.from({length:rows*7},(_,i)=>({
-    date:start+(i-offset)*day,day:i-offset+1,inside:i>=offset&&i<offset+length,row:Math.floor(i/7),column:i%7,
-  }))};
-}
-
-function occupied(events,start,end,options) {
-  const rows=events.filter(e=>(!options.excludeAllDayFromOccupancy||!e.allDay)&&(!options.excludeFreeEventsFromOccupancy||!e.free))
-    .map(e=>({start:Math.max(start,e.start),end:Math.min(end,e.end)})).filter(e=>e.end>e.start).sort((a,b)=>a.start-b.start);
-  let total=0;
-  let last=null;
-  for(const event of rows){
-    if(!last||event.start>last.end){
-      if(last)total+=last.end-last.start;
-      last=event;
-    }else last.end=Math.max(last.end,event.end);
-  }
-  return (total+(last?last.end-last.start:0))/minute;
-}
-function overlaps(e,start,end){return e.start<end&&(e.end>start||e.start===e.end&&e.start>=start);}
-function chooseEvent(events,now,horizon,preferOngoing){
-  const timed=events.filter(e=>!e.allDay&&e.start<horizon).sort((a,b)=>a.start-b.start||a.end-b.end);
-  const doing=timed.filter(e=>e.start<=now&&e.end>now);
-  if(preferOngoing&&doing.length)return {state:'ongoing',event:doing[0],additional:doing.length-1};
-  const event=timed.find(e=>e.start>now);
-  return event?{state:'upcoming',event,additional:0}:{state:'clear',event:null,additional:0};
-}
-function placeTracks(events,lo,hi,limit=Infinity){
-  const trackEnds=[];
-  const all=[];
-  const sorted=events.filter(e=>!e.allDay&&overlaps(e,lo,hi)).map(e=>({...e,from:Math.max(lo,e.start),to:Math.min(hi,e.end)}))
-    .sort((a,b)=>a.from-b.from||b.to-a.to);
-  let group=[];
-  let groupEnd=-Infinity;
-  const finish=()=>{for(const e of group)e.columns=trackEnds.length;};
-  for(const event of sorted){
-    if(event.from>=groupEnd){finish();group=[];trackEnds.length=0;groupEnd=-Infinity;}
-    let track=trackEnds.findIndex(end=>end<=event.from);
-    if(track<0)track=trackEnds.length;
-    trackEnds[track]=Math.max(event.from+1,event.to);
-    groupEnd=Math.max(groupEnd,trackEnds[track]);
-    const entry={...event,track,overlap:false};
-    for(const prior of group)if(prior.to>event.from&&event.to>prior.from){prior.overlap=true;entry.overlap=true;}
-    group.push(entry);
-    all.push(entry);
-  }
-  finish();
-  return {blocks:all.filter(e=>e.track<limit),overflow:all.filter(e=>e.track>=limit).length};
-}
-
-function refreshDate(now,c,model,enabled){
-  const layout=model.spec;
-  const cap=c.instant(model.today+day);
-  const interval=(enabled||layout.access==='required'||model.continuous)?now+layout.minutes*minute:Infinity;
-  const boundaries=enabled?model.events.flatMap(event=>[event.start,event.end]).filter(v=>v>now):[];
-  return new Date(Math.min(cap,interval,...boundaries));
-}
-function duration(amount){
-  if(amount==null)return '—';
-  const n=Math.max(0,Math.round(amount));
-  return n>=60?(Math.floor(n/60)+'H '+String(n%60).padStart(2,'0')+'M'):n+'M';
-}
-function modelFor(now,c,o,source,spec) {
-  const date=c.parts(now),today=c.civil(date),grid=monthGrid(today,o.weekStart);
-  const cal=calendar(date.year,date.month,date.day,o.weekStart);
-  const startWeek=today-cal.weekday*day;
-  const events=source.events || [];
-  const data=source.status==='available';
-  const bounds=t=>[c.instant(t),c.instant(t+day)];
-  function summary(t){
-    const [lo,hi]=bounds(t);
-    const list=events.filter(e=>overlaps(e,lo,hi));
-    return {date:t,lo,hi,events:list,count:data?list.length:null,occupied:data?occupied(list,lo,hi,o):null};
-  }
-  const current=summary(today);
-  const week=Array.from({length:7},(_,i)=>summary(startWeek+i*day));
-  const monthly=Array.from({length:grid.length},(_,i)=>summary(grid.start+i*day));
-  const window=(value,start=o.startHour,end=o.endHour)=>({lo:c.instant(value+start*60*minute),hi:c.instant(value+end*60*minute)});
-  const work=window(today);
-  const workingMinutes=(work.hi-work.lo)/minute;
-  const workingOccupied=data?occupied(events,work.lo,work.hi,o):null;
-  const horizon=c.instant(c.stamp(now)+o.upcomingHorizonDays*day);
-  const upcoming=chooseEvent(events,now,horizon,o.preferOngoingEvent);
-  const period=upcoming.event?Math.max(0,(upcoming.state==='ongoing'?upcoming.event.end-now:upcoming.event.start-now)/minute):null;
-  const progress=o.progressMode==='continuous'?clamp((now-c.instant(grid.start))/(c.instant(grid.end)-c.instant(grid.start))):date.day/grid.length;
-  const slotData=(civil,start,end,step)=>{
-    const {slots}=c.gridRange(civil,start,end,step);
-    return slots.map(slot=>({...slot,fraction:!data||slot.minutes===0?null:clamp(slot.spans.reduce((sum,span)=>
-      sum+occupied(events,span.start,span.end,o),0)/slot.minutes)}));
-  };
-  return {
-    now,c,date,today,grid,cal,source,data,events,current,week,monthly,work,workingMinutes,workingOccupied,upcoming,period,progress,
-    weekCount:data?new Set(week.flatMap(entry=>entry.events.map(e=>e.key))).size:null,
-    upcomingList:events.filter(e=>!e.allDay&&e.start>now&&e.start<horizon),
-    monthDays:data?monthly.filter(entry=>entry.count>0).length:null,
-    slotData,spec,continuous:o.progressMode==='continuous'&&['mosaic','mosaic-mini','orbit'].includes(o.layout),
-  };
-}
-module.exports={ clock,monthGrid,occupied,overlaps,chooseEvent,placeTracks,refreshDate,modelFor,duration,day,minute,key,clamp };
+module.exports = { clock, dateCode };
 },
-"year/calendar": function (module, require) {
-const dayMs = 86400000;
-const monthNames = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-const leap = year => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-const monthLengths = year => [31, leap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-function utc(year, month, day) {
-  const date = new Date(0);
-  date.setUTCFullYear(year, month - 1, day);
-  return +date;
-}
-
-function calendar(year, month, day, weekStart = 'monday') {
-  const lengths = monthLengths(year);
-  if (!Number.isInteger(year) || year < 1 || year > 9999 || !Number.isInteger(month) || month < 1 || month > 12 ||
-      !Number.isInteger(day) || day < 1 || day > lengths[month - 1]) {
-    throw new RangeError('Invalid Gregorian date');
-  }
-  const totalDays = leap(year) ? 366 : 365;
-  const completedDays = (utc(year, month, day) - utc(year, 1, 1)) / dayMs;
-  const firstWeekday = new Date(utc(year, 1, 1)).getUTCDay();
-  const offset = (firstWeekday + (weekStart === 'sunday' ? 0 : 6)) % 7;
-  const weekday = (completedDays + offset) % 7;
-  const current = utc(year, month, day);
-  const thursday = current + (3 - ((new Date(current).getUTCDay() + 6) % 7)) * dayMs;
-  const isoYear = new Date(thursday).getUTCFullYear();
-  const isoWeek = 1 + Math.floor((thursday - utc(isoYear, 1, 1)) / (7 * dayMs));
-  let start = 0;
-  const months = lengths.map((length, index) => {
-    const result = {
-      length, start, label: monthNames[index], active: index === month - 1,
-      fraction: Math.min(1, Math.max(0, (completedDays - start) / length)),
-    };
-    start += length;
-    return result;
-  });
-  return {
-    year, month, day, months, totalDays, completedDays, dayOfYear: completedDays + 1,
-    futureDays: totalDays - completedDays - 1, daysIncludingToday: totalDays - completedDays,
-    fraction: completedDays / totalDays, completedMonths: month - 1, isLeapYear: leap(year),
-    monthProgress: months[month - 1].fraction, weekStart, offset, weekday, isoWeek, isoYear,
-    weekColumns: Math.ceil((offset + totalDays) / 7),
-  };
-}
-
-function percentage(fraction, precision = 0) {
-  const factor = 10 ** precision;
-  const rounded = Math.max(0, Math.round(fraction * 100 * factor));
-  const value = Math.min(fraction < 1 ? 100 * factor - 1 : 100 * factor, rounded) / factor;
-  return value.toFixed(precision) + '%';
-}
-
-function yearAt(now, options) {
-  const local = () => [now.getFullYear(), now.getMonth() + 1, now.getDate()];
-  let formatter;
-  if (options.timezone !== 'device') {
-    try {
-      formatter = new Intl.DateTimeFormat('en-GB', {
-        timeZone: options.timezone, calendar: 'gregory', year: 'numeric', month: 'numeric', day: 'numeric',
-      });
-    } catch {
-      // Invalid fixed zones fall back to the device calendar.
-    }
-  }
-  const fieldsAt = instant => {
-    const fields = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
-    return [Number(fields.year), Number(fields.month), Number(fields.day)];
-  };
-  const model = calendar(...(formatter ? fieldsAt(now) : local()), options.weekStart);
-  const localMidnight = new Date(now);
-  localMidnight.setHours(24, 0, 0, 0);
-  let refresh = localMidnight;
-  if (formatter) {
-    const current = model.day + '/' + model.month + '/' + model.year;
-    const sameDay = instant => fieldsAt(instant).reverse().join('/') === current;
-    let left = +now;
-    let right = left + 3600000;
-    while (sameDay(right)) {
-      left = right;
-      right += 3600000;
-    }
-    while (right - left > 1) {
-      const middle = Math.floor((left + right) / 2);
-      if (sameDay(middle)) left = middle;
-      else right = middle;
-    }
-    refresh = new Date(right);
-  }
-  return { ...model, refresh, timezoneFallback: options.timezone !== 'device' && !formatter };
-}
-
-module.exports = { calendar, monthLengths, leap, percentage, yearAt };
-},
-"day/face": function (module, require) {
-const {drawing}=require("clock/drawing");
-const {glyphs}=require("clock/font");
-const {original}=require("day/config");
-const {percentage,durations,cells,dimensions,order,sand,parseClock}=require("day/engine");
-const {icons}=require("day/icons");
-const {clamp,minute}=require("calendar/engine");
+"widgets/day/face": function (module, require) {
+const {drawing}=require("rendering/drawing");
+const {glyphs}=require("typography/glyphs");
+const {original}=require("widgets/day/config");
+const {percentage,durations,cells,dimensions,order,sand,parseClock}=require("widgets/day/engine");
+const {icons}=require("widgets/day/icons");
+const {clamp,minute}=require("core/units");
 
 const current='#74FF98', sleep='#C7B5FF', outside='#322A48', amber='#FFB45E', ice='#BEDCFF';
 const modes={'full-day':'MIDNIGHT TO MIDNIGHT','waking-hours':'WAKING WINDOW','working-hours':'WORKING WINDOW',custom:'CUSTOM WINDOW'};
@@ -1157,10 +928,11 @@ function render(o,m,width,height,density=2){
 }
 module.exports={render};
 },
-"clock/drawing": function (module, require) {
-const { original, reference } = require("clock/config");
+"rendering/drawing": function (module, require) {
+const { original } = require("themes/original");
+const { reference } = require("rendering/frames");
 
-function drawing(options, width, height, density) {
+function drawing(options, width, height, density, theme = original) {
   const [refWidth, refHeight] = options.referenceSize || reference[options.family];
   const scale = Math.min(width / refWidth, height / refHeight);
   const originX = (width - refWidth * scale) / 2;
@@ -1185,7 +957,7 @@ function drawing(options, width, height, density) {
 
   function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
     if (intensity === 0) {
-      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
       return;
     }
     const brightness = intensity * options.brightness;
@@ -1199,7 +971,7 @@ function drawing(options, width, height, density) {
     shape(cores, x, y, w, h, color, brightness, radius);
   }
 
-  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary, fontStyle) {
+  function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
     if (!text) return;
     const font = Math.min(size, w / (text.length * 0.63));
     overlays.push({
@@ -1209,7 +981,7 @@ function drawing(options, width, height, density) {
   }
 
   function rule(x, y, w, h = physicalPixel) {
-    shape(overlays, x, y, w, h, original.divider);
+    shape(overlays, x, y, w, h, theme.divider);
   }
 
   const commands = () => [...inactive, ...halos, ...cores, ...overlays];
@@ -1219,7 +991,7 @@ function drawing(options, width, height, density) {
 
 module.exports = { drawing };
 },
-"clock/font": function (module, require) {
+"typography/glyphs": function (module, require) {
 const glyphs = {
   '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
   '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
@@ -1238,7 +1010,7 @@ const glyphs = {
 
 module.exports = { glyphs };
 },
-"day/icons": function (module, require) {
+"widgets/day/icons": function (module, require) {
 const icons = {
   'sunrise': '000010000/010010010/001000100/000111000/001111100/011111110/111111111/000000000/111111111'.split('/'),
   'sun': '000010000/010010010/001111100/001111100/111111111/001111100/001111100/010010010/000010000'.split('/'),
@@ -1262,7 +1034,7 @@ function load(id) {
   }
   return cache[id].exports;
 }
-return load("day/studio");
+return load("widgets/day/studio");
 })();</script>
 </body>
 </html>

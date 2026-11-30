@@ -55,23 +55,202 @@ figcaption{font-size:13px;color:#eee}
 </main>
 <script>(function () {
 const modules = {
-"./config": function (module, require) {
-const original = Object.freeze({
-  background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
-  secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
-  gap: 0.24, roundness: 0.15, segments: 60,
+"widgets/clock/studio": function (module, require) {
+const { paintCommands } = require("platform/browser/canvas");
+const { configure, editions, presets, layouts, reference, original } = require("widgets/clock/config");
+const { clockModel, zonedTime } = require("widgets/clock/time");
+const { drawFace } = require("widgets/clock/face");
+
+const form = document.getElementById('controls');
+const preview = document.getElementById('preview');
+const output = document.getElementById('output');
+const status = document.getElementById('status');
+const pretty = key => key.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
+const variables = {};
+const ranges = {
+  glow: [0, 100, 5], brightness: [20, 100, 5], roundness: [0, 50, 5],
+  secondaryBrightness: [40, 100, 1], hour: [0, 23, 1], minute: [0, 59, 1],
+};
+
+function field(key, text, type, choices = []) {
+  const label = document.createElement('label');
+  const caption = document.createElement('span');
+  caption.textContent = text;
+  caption.id = 'label-' + key;
+  const input = document.createElement(type === 'select' ? 'select' : 'input');
+  input.setAttribute('aria-labelledby', caption.id);
+  if (type === 'select') {
+    choices.forEach(value => input.add(new Option(pretty(value), value)));
+  } else {
+    input.type = type;
+  }
+  if (ranges[key]) [input.min, input.max, input.step] = ranges[key];
+  if (type === 'checkbox') label.className = 'toggle';
+  label.append(input.type === 'checkbox' ? input : caption, input.type === 'checkbox' ? caption : input);
+  form.append(label);
+  variables[key] = { input, caption, text, label };
+}
+
+field('layout', 'Layout', 'select', Object.keys(layouts));
+field('edition', 'LED edition', 'select', [...Object.keys(editions), 'custom']);
+field('color', 'Custom color', 'color');
+field('preset', 'Illumination', 'select', Object.keys(presets));
+field('format', 'Time format', 'select', ['12h', '24h']);
+field('orbitMode', 'Orbit mode', 'select', ['progress', 'position', 'trail']);
+field('timezone', 'Timezone', 'text');
+field('secondaryTimezone', 'Second timezone', 'text');
+field('primaryCity', 'First city label', 'text');
+field('secondaryCity', 'Second city label', 'text');
+for (const [key, label] of [
+  ['hour', 'Preview hour'], ['minute', 'Preview minute'], ['glow', 'Glow'],
+  ['brightness', 'Brightness'], ['roundness', 'Roundness'], ['secondaryBrightness', 'Secondary brightness'],
+]) field(key, label, 'range');
+for (const [key, label] of [
+  ['showInactivePixels', 'Inactive pixels'], ['showAMPM', 'AM/PM'], ['showDate', 'Date'],
+  ['showTimezone', 'Timezone label'], ['showRing', 'Minute ring'], ['showCenterValue', 'Minute value'],
+  ['showModuleLabels', 'Module labels'], ['showCityNames', 'City names'],
+  ['showOffsets', 'UTC offsets'], ['showTimeDifference', 'Time difference'], ['leadingZero', 'Leading zero'],
+]) field(key, label, 'checkbox');
+
+const value = key => variables[key].input.value;
+function loadDefaults(layout, preset) {
+  const defaults = configure({ layout, preset });
+  if (!preset) defaults.preset = 'soft-glow';
+  for (const [key, item] of Object.entries(variables)) {
+    if (!(key in defaults)) continue;
+    if (item.input.type === 'checkbox') item.input.checked = defaults[key];
+    else if (ranges[key]) item.input.value = Math.round(defaults[key] * 100);
+    else item.input.value = defaults[key];
+  }
+}
+
+function paint(canvas, options, instant) {
+  const [w, h] = reference[options.family];
+  const density = 3;
+  canvas.width = w * density;
+  canvas.height = h * density;
+  canvas.style.aspectRatio = w + ' / ' + h;
+  canvas.setAttribute('aria-label', pretty(options.layout) + ' clock preview');
+  paintCommands(canvas, drawFace(options, clockModel(instant, options), w, h, density), w, h, density, original);
+}
+
+function update() {
+  const parameter = {};
+  for (const [key, item] of Object.entries(variables)) {
+    if (key === 'hour' || key === 'minute') continue;
+    if (item.input.type === 'checkbox') parameter[key] = item.input.checked;
+    else if (ranges[key]) parameter[key] = Number(item.input.value) / 100;
+    else parameter[key] = item.input.value;
+  }
+  if (parameter.edition === 'custom') delete parameter.edition;
+  else delete parameter.color;
+  const options = configure(parameter);
+  const isOrbit = layouts[options.layout].minuteVisualization === 'ring';
+  const isDual = options.layout === 'dual';
+  const isModular = options.layout === 'modular';
+  const irrelevant = {
+    color: value('edition') !== 'custom', orbitMode: !isOrbit,
+    showRing: !isOrbit, showCenterValue: !isOrbit,
+    secondaryBrightness: !(isDual || isModular),
+    secondaryTimezone: !isDual, primaryCity: !isDual, secondaryCity: !isDual,
+    showCityNames: !isDual, showOffsets: !isDual,
+    showTimeDifference: !isDual, showModuleLabels: !isModular,
+    showAMPM: options.format === '24h',
+  };
+  for (const [key, hidden] of Object.entries(irrelevant)) variables[key].label.hidden = hidden;
+  for (const [key, item] of Object.entries(variables)) {
+    if (ranges[key]) item.caption.textContent = item.text + ' · ' + item.input.value +
+      (key === 'hour' || key === 'minute' ? '' : '%');
+  }
+  const sample = new Date(Date.UTC(2026, 10, 29, Number(value('hour')), Number(value('minute'))));
+  // The preview controls specify local wall time in the primary zone.
+  const zoned = zonedTime(sample, options.timezone, options);
+  const candidate = new Date(+sample - zoned.offset * 60000);
+  const corrected = zonedTime(candidate, options.timezone, options);
+  const instant = new Date(+sample - corrected.offset * 60000);
+  preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
+  paint(preview, options, instant);
+  output.value = JSON.stringify(parameter);
+  status.textContent = '';
+}
+
+function reset() {
+  loadDefaults('signature');
+  variables.hour.input.value = 13;
+  variables.minute.input.value = 51;
+  update();
+}
+
+form.addEventListener('submit', event => event.preventDefault());
+form.addEventListener('input', event => {
+  if (event.target === variables.layout.input) {
+    loadDefaults(value('layout'));
+  } else if (event.target === variables.preset.input) {
+    const preset = presets[value('preset')];
+    variables.glow.input.value = preset.glow * 100;
+    variables.brightness.input.value = preset.brightness * 100;
+  }
+  update();
+});
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(output.value);
+    status.textContent = 'Copied';
+  } catch {
+    output.focus();
+    output.select();
+    status.textContent = document.execCommand('copy') ? 'Copied' : 'Configuration selected';
+  }
 });
 
-const editions = {
-  white: original.white, lavender: '#C7B5FF', 'ice-blue': '#BEDCFF',
-  phosphor: '#74FF98', amber: '#FFB45E', crimson: '#FF7373',
-};
-const presets = {
-  classic: { glow: 0, brightness: 1 },
-  'soft-glow': { glow: 0.45, brightness: 1 },
-  neon: { glow: 0.85, brightness: 1 },
-  night: { glow: 0.15, brightness: 0.45 },
-};
+for (const layout of Object.keys(layouts)) {
+  const figure = document.createElement('figure');
+  const canvas = document.createElement('canvas');
+  const caption = document.createElement('figcaption');
+  caption.textContent = pretty(layout);
+  const options = configure(layout === 'dual'
+    ? { layout, timezone: 'Asia/Kolkata', secondaryTimezone: 'Europe/London', primaryCity: 'Bengaluru' }
+    : { layout, timezone: 'UTC' });
+  canvas.style.setProperty('--card-width', options.family === 'medium' ? '100%' : '158px');
+  paint(canvas, options, new Date(layout === 'dual' ? '2026-11-29T08:21:00Z' : '2026-11-29T13:51:00Z'));
+  figure.append(canvas, caption);
+  document.getElementById('gallery').append(figure);
+}
+reset();
+},
+"platform/browser/canvas": function (module, require) {
+function paintCommands(canvas, commands, width, height, density, theme) {
+  const context = canvas.getContext('2d');
+  context.scale(density, density);
+  context.fillStyle = theme.background;
+  context.fillRect(0, 0, width, height);
+
+  for (const item of commands) {
+    context.fillStyle = item.color;
+    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
+    if (item.type === 'rect') {
+      context.beginPath();
+      const radius = Math.min(item.radius, item.w / 2, item.h / 2);
+      context.roundRect(item.x, item.y, item.w, item.h, radius);
+      context.fill();
+    } else {
+      const font = item.font === 'system' ? 'system-ui, sans-serif' : 'ui-monospace, monospace';
+      context.font = item.size + 'px ' + font;
+      context.textAlign = item.align;
+      context.textBaseline = 'top';
+      const offset = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
+      context.fillText(item.text, item.x + offset, item.y + item.size * 0.13, item.w);
+    }
+  }
+}
+
+module.exports = { paintCommands };
+},
+"widgets/clock/config": function (module, require) {
+const { original, editions, presets } = require("themes/original");
+const { reference } = require("rendering/frames");
+
 const layouts = {
   signature: { id: 'TC-M01', family: 'medium' },
   orbit: { id: 'TC-M02', family: 'medium', showDate: true, minuteVisualization: 'ring' },
@@ -83,7 +262,6 @@ const layouts = {
   modular: { id: 'TC-S04', family: 'small', glow: 0.15 },
 };
 const defaultLayout = { small: 'stack', medium: 'signature' };
-const reference = { small: [158, 158], medium: [338, 158] };
 const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
 function readParameter(value) {
@@ -145,72 +323,91 @@ function configure(input, widgetFamily) {
 
 module.exports = { original, layouts, editions, presets, defaultLayout, reference, configure };
 },
-"./drawing": function (module, require) {
-const { original, reference } = require('./config');
+"themes/original": function (module, require) {
+const original = Object.freeze({
+  background: '#000000', white: '#FFFFFF', inactive: '#1B1B1B',
+  secondary: '#888888', divider: '#292929', dim: '#C4C4C4',
+  gap: 0.24, roundness: 0.15, segments: 60,
+});
 
-function drawing(options, width, height, density) {
-  const [refWidth, refHeight] = options.referenceSize || reference[options.family];
-  const scale = Math.min(width / refWidth, height / refHeight);
-  const originX = (width - refWidth * scale) / 2;
-  const originY = (height - refHeight * scale) / 2;
-  const halos = [];
-  const cores = [];
-  const inactive = [];
-  const overlays = [];
-  const snap = value => Math.round(value * density) / density;
-  const physicalPixel = 1 / (density * scale);
+const editions = {
+  white: original.white, lavender: '#C7B5FF', 'ice-blue': '#BEDCFF',
+  phosphor: '#74FF98', amber: '#FFB45E', crimson: '#FF7373',
+};
+const presets = {
+  classic: { glow: 0, brightness: 1 },
+  'soft-glow': { glow: 0.45, brightness: 1 },
+  neon: { glow: 0.85, brightness: 1 },
+  night: { glow: 0.15, brightness: 0.45 },
+};
+module.exports = { original, editions, presets };
+},
+"rendering/frames": function (module, require) {
+const reference = { small: [158, 158], medium: [338, 158] };
 
-  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
-    const left = snap(originX + x * scale);
-    const top = snap(originY + y * scale);
-    layer.push({
-      type: 'rect', x: left, y: top,
-      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
-      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
-      color, alpha, radius: radius * scale,
-    });
-  }
+module.exports = { reference };
+},
+"widgets/clock/time": function (module, require) {
+const digits = value => String(value).padStart(2, '0');
+const dateNames = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short', month: 'short', day: '2-digit', timeZone: 'UTC',
+});
 
-  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
-    if (intensity === 0) {
-      if (options.showInactivePixels) shape(inactive, x, y, w, h, original.inactive, 1, radius);
-      return;
-    }
-    const brightness = intensity * options.brightness;
-    if (glow > 0) {
-      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
-        const spread = Math.min(w, h) * expansion;
-        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
-          color, glow * brightness * opacity, radius + spread);
-      }
-    }
-    shape(cores, x, y, w, h, color, brightness, radius);
-  }
-
-  function label(text, x, y, w, size = 8, align = 'left', color = original.secondary, fontStyle) {
-    if (!text) return;
-    const font = Math.min(size, w / (text.length * 0.63));
-    overlays.push({
-      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
-      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
-    });
-  }
-
-  function rule(x, y, w, h = physicalPixel) {
-    shape(overlays, x, y, w, h, original.divider);
-  }
-
-  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
-  const rectangle = (...args) => shape(overlays, ...args);
-  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
+function formatOffset(minutes) {
+  const absolute = Math.abs(minutes);
+  return (minutes < 0 ? '-' : '+') + digits(Math.floor(absolute / 60)) + ':' + digits(absolute % 60);
 }
 
-module.exports = { drawing };
+function zonedTime(instant, requested, options) {
+  let zone = requested;
+  let fallback = false;
+  let formatter;
+  const fields = {
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    hourCycle: 'h23', timeZoneName: 'short',
+  };
+  try {
+    formatter = new Intl.DateTimeFormat('en-GB', { ...fields, timeZone: zone === 'device' ? undefined : zone });
+  } catch {
+    fallback = true;
+    zone = 'device';
+    formatter = new Intl.DateTimeFormat('en-GB', fields);
+  }
+  const parts = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
+  const hour = Number(parts.hour) % 24;
+  const minute = Number(parts.minute);
+  const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, hour, minute);
+  const offset = (local - Math.floor(+instant / 60000) * 60000) / 60000;
+  const calendar = dateNames.formatToParts(new Date(local));
+  const date = Object.fromEntries(calendar.map(part => [part.type, part.value]));
+  const clockHour = options.format === '12h' ? hour % 12 || 12 : hour;
+  const city = formatter.resolvedOptions().timeZone.split('/').pop().replace(/_/g, ' ').toUpperCase();
+  return {
+    hour: options.leadingZero ? digits(clockHour) : String(clockHour),
+    minute, minutes: digits(minute), offset, offsetText: formatOffset(offset), city,
+    period: options.format === '12h' && options.showAMPM ? (hour < 12 ? 'AM' : 'PM') : '',
+    zone: fallback ? 'LOCAL*' : zone === 'device' ? 'LOCAL' : (parts.timeZoneName || city).toUpperCase(),
+    fallback,
+    date: (date.weekday + ' / ' + date.day + ' ' + date.month).toUpperCase(),
+  };
+}
+
+function clockModel(instant, options) {
+  const primary = zonedTime(instant, options.timezone, options);
+  const secondary = options.layout === 'dual' ? zonedTime(instant, options.secondaryTimezone, options) : null;
+  return {
+    primary, secondary,
+    difference: secondary ? formatOffset(secondary.offset - primary.offset) : '',
+    refresh: new Date((Math.floor(+instant / 60000) + 1) * 60000),
+  };
+}
+
+module.exports = { zonedTime, clockModel };
 },
-"./face": function (module, require) {
-const { glyphs } = require('./font');
-const { original } = require('./config');
-const { drawing } = require('./drawing');
+"widgets/clock/face": function (module, require) {
+const { glyphs } = require("typography/glyphs");
+const { original } = require("widgets/clock/config");
+const { drawing } = require("rendering/drawing");
 
 function matrixWidth(text) {
   const pitch = 1 + original.gap;
@@ -380,7 +577,7 @@ function ringLevels(minute, mode) {
 
 module.exports = { drawFace, matrixWidth, ringLevels };
 },
-"./font": function (module, require) {
+"typography/glyphs": function (module, require) {
 const glyphs = {
   '0': '01110/10001/10011/10101/11001/10001/01110'.split('/'),
   '1': '00100/01100/00100/00100/00100/00100/01110'.split('/'),
@@ -399,243 +596,68 @@ const glyphs = {
 
 module.exports = { glyphs };
 },
-"./studio": function (module, require) {
-const { configure, editions, presets, layouts, reference, original } = require('./config');
-const { clockModel, zonedTime } = require('./time');
-const { drawFace } = require('./face');
+"rendering/drawing": function (module, require) {
+const { original } = require("themes/original");
+const { reference } = require("rendering/frames");
 
-const form = document.getElementById('controls');
-const preview = document.getElementById('preview');
-const output = document.getElementById('output');
-const status = document.getElementById('status');
-const pretty = key => key.split('-').map(word => word[0].toUpperCase() + word.slice(1)).join(' ');
-const variables = {};
-const ranges = {
-  glow: [0, 100, 5], brightness: [20, 100, 5], roundness: [0, 50, 5],
-  secondaryBrightness: [40, 100, 1], hour: [0, 23, 1], minute: [0, 59, 1],
-};
+function drawing(options, width, height, density, theme = original) {
+  const [refWidth, refHeight] = options.referenceSize || reference[options.family];
+  const scale = Math.min(width / refWidth, height / refHeight);
+  const originX = (width - refWidth * scale) / 2;
+  const originY = (height - refHeight * scale) / 2;
+  const halos = [];
+  const cores = [];
+  const inactive = [];
+  const overlays = [];
+  const snap = value => Math.round(value * density) / density;
+  const physicalPixel = 1 / (density * scale);
 
-function field(key, text, type, choices = []) {
-  const label = document.createElement('label');
-  const caption = document.createElement('span');
-  caption.textContent = text;
-  caption.id = 'label-' + key;
-  const input = document.createElement(type === 'select' ? 'select' : 'input');
-  input.setAttribute('aria-labelledby', caption.id);
-  if (type === 'select') {
-    choices.forEach(value => input.add(new Option(pretty(value), value)));
-  } else {
-    input.type = type;
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+    const left = snap(originX + x * scale);
+    const top = snap(originY + y * scale);
+    layer.push({
+      type: 'rect', x: left, y: top,
+      w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
+      h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
+      color, alpha, radius: radius * scale,
+    });
   }
-  if (ranges[key]) [input.min, input.max, input.step] = ranges[key];
-  if (type === 'checkbox') label.className = 'toggle';
-  label.append(input.type === 'checkbox' ? input : caption, input.type === 'checkbox' ? caption : input);
-  form.append(label);
-  variables[key] = { input, caption, text, label };
-}
 
-field('layout', 'Layout', 'select', Object.keys(layouts));
-field('edition', 'LED edition', 'select', [...Object.keys(editions), 'custom']);
-field('color', 'Custom color', 'color');
-field('preset', 'Illumination', 'select', Object.keys(presets));
-field('format', 'Time format', 'select', ['12h', '24h']);
-field('orbitMode', 'Orbit mode', 'select', ['progress', 'position', 'trail']);
-field('timezone', 'Timezone', 'text');
-field('secondaryTimezone', 'Second timezone', 'text');
-field('primaryCity', 'First city label', 'text');
-field('secondaryCity', 'Second city label', 'text');
-for (const [key, label] of [
-  ['hour', 'Preview hour'], ['minute', 'Preview minute'], ['glow', 'Glow'],
-  ['brightness', 'Brightness'], ['roundness', 'Roundness'], ['secondaryBrightness', 'Secondary brightness'],
-]) field(key, label, 'range');
-for (const [key, label] of [
-  ['showInactivePixels', 'Inactive pixels'], ['showAMPM', 'AM/PM'], ['showDate', 'Date'],
-  ['showTimezone', 'Timezone label'], ['showRing', 'Minute ring'], ['showCenterValue', 'Minute value'],
-  ['showModuleLabels', 'Module labels'], ['showCityNames', 'City names'],
-  ['showOffsets', 'UTC offsets'], ['showTimeDifference', 'Time difference'], ['leadingZero', 'Leading zero'],
-]) field(key, label, 'checkbox');
-
-const value = key => variables[key].input.value;
-function loadDefaults(layout, preset) {
-  const defaults = configure({ layout, preset });
-  if (!preset) defaults.preset = 'soft-glow';
-  for (const [key, item] of Object.entries(variables)) {
-    if (!(key in defaults)) continue;
-    if (item.input.type === 'checkbox') item.input.checked = defaults[key];
-    else if (ranges[key]) item.input.value = Math.round(defaults[key] * 100);
-    else item.input.value = defaults[key];
-  }
-}
-
-function paint(canvas, options, instant) {
-  const [w, h] = reference[options.family];
-  const density = 3;
-  canvas.width = w * density;
-  canvas.height = h * density;
-  canvas.style.aspectRatio = w + ' / ' + h;
-  canvas.setAttribute('aria-label', pretty(options.layout) + ' clock preview');
-  const context = canvas.getContext('2d');
-  context.scale(density, density);
-  context.fillStyle = original.background;
-  context.fillRect(0, 0, w, h);
-  for (const item of drawFace(options, clockModel(instant, options), w, h, density)) {
-    context.fillStyle = item.color;
-    context.globalAlpha = item.type === 'rect' ? item.alpha : 1;
-    if (item.type === 'rect') {
-      context.beginPath();
-      context.roundRect(item.x, item.y, item.w, item.h, Math.min(item.radius, item.w / 2, item.h / 2));
-      context.fill();
-    } else {
-      context.font = item.size + 'px ui-monospace, monospace';
-      context.textAlign = item.align;
-      context.textBaseline = 'top';
-      const shift = item.align === 'center' ? item.w / 2 : item.align === 'right' ? item.w : 0;
-      context.fillText(item.text, item.x + shift, item.y + item.size * 0.13, item.w);
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (intensity === 0) {
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
+      return;
     }
+    const brightness = intensity * options.brightness;
+    if (glow > 0) {
+      for (const [expansion, opacity] of [[0.32, 0.08], [0.19, 0.15], [0.08, 0.26]]) {
+        const spread = Math.min(w, h) * expansion;
+        shape(halos, x - spread, y - spread, w + 2 * spread, h + 2 * spread,
+          color, glow * brightness * opacity, radius + spread);
+      }
+    }
+    shape(cores, x, y, w, h, color, brightness, radius);
   }
-}
 
-function update() {
-  const parameter = {};
-  for (const [key, item] of Object.entries(variables)) {
-    if (key === 'hour' || key === 'minute') continue;
-    if (item.input.type === 'checkbox') parameter[key] = item.input.checked;
-    else if (ranges[key]) parameter[key] = Number(item.input.value) / 100;
-    else parameter[key] = item.input.value;
+  function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
+    if (!text) return;
+    const font = Math.min(size, w / (text.length * 0.63));
+    overlays.push({
+      type: 'text', text, x: originX + x * scale, y: originY + y * scale,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
+    });
   }
-  if (parameter.edition === 'custom') delete parameter.edition;
-  else delete parameter.color;
-  const options = configure(parameter);
-  const isOrbit = layouts[options.layout].minuteVisualization === 'ring';
-  const isDual = options.layout === 'dual';
-  const isModular = options.layout === 'modular';
-  const irrelevant = {
-    color: value('edition') !== 'custom', orbitMode: !isOrbit,
-    showRing: !isOrbit, showCenterValue: !isOrbit,
-    secondaryBrightness: !(isDual || isModular),
-    secondaryTimezone: !isDual, primaryCity: !isDual, secondaryCity: !isDual,
-    showCityNames: !isDual, showOffsets: !isDual,
-    showTimeDifference: !isDual, showModuleLabels: !isModular,
-    showAMPM: options.format === '24h',
-  };
-  for (const [key, hidden] of Object.entries(irrelevant)) variables[key].label.hidden = hidden;
-  for (const [key, item] of Object.entries(variables)) {
-    if (ranges[key]) item.caption.textContent = item.text + ' · ' + item.input.value +
-      (key === 'hour' || key === 'minute' ? '' : '%');
+
+  function rule(x, y, w, h = physicalPixel) {
+    shape(overlays, x, y, w, h, theme.divider);
   }
-  const sample = new Date(Date.UTC(2026, 10, 29, Number(value('hour')), Number(value('minute'))));
-  // The preview controls specify local wall time in the primary zone.
-  const zoned = zonedTime(sample, options.timezone, options);
-  const candidate = new Date(+sample - zoned.offset * 60000);
-  const corrected = zonedTime(candidate, options.timezone, options);
-  const instant = new Date(+sample - corrected.offset * 60000);
-  preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
-  paint(preview, options, instant);
-  output.value = JSON.stringify(parameter);
-  status.textContent = '';
+
+  const commands = () => [...inactive, ...halos, ...cores, ...overlays];
+  const rectangle = (...args) => shape(overlays, ...args);
+  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
 }
 
-function reset() {
-  loadDefaults('signature');
-  variables.hour.input.value = 13;
-  variables.minute.input.value = 51;
-  update();
-}
-
-form.addEventListener('submit', event => event.preventDefault());
-form.addEventListener('input', event => {
-  if (event.target === variables.layout.input) {
-    loadDefaults(value('layout'));
-  } else if (event.target === variables.preset.input) {
-    const preset = presets[value('preset')];
-    variables.glow.input.value = preset.glow * 100;
-    variables.brightness.input.value = preset.brightness * 100;
-  }
-  update();
-});
-document.getElementById('reset').addEventListener('click', reset);
-document.getElementById('copy').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(output.value);
-    status.textContent = 'Copied';
-  } catch {
-    output.focus();
-    output.select();
-    status.textContent = document.execCommand('copy') ? 'Copied' : 'Configuration selected';
-  }
-});
-
-for (const layout of Object.keys(layouts)) {
-  const figure = document.createElement('figure');
-  const canvas = document.createElement('canvas');
-  const caption = document.createElement('figcaption');
-  caption.textContent = pretty(layout);
-  const options = configure(layout === 'dual'
-    ? { layout, timezone: 'Asia/Kolkata', secondaryTimezone: 'Europe/London', primaryCity: 'Bengaluru' }
-    : { layout, timezone: 'UTC' });
-  canvas.style.setProperty('--card-width', options.family === 'medium' ? '100%' : '158px');
-  paint(canvas, options, new Date(layout === 'dual' ? '2026-11-29T08:21:00Z' : '2026-11-29T13:51:00Z'));
-  figure.append(canvas, caption);
-  document.getElementById('gallery').append(figure);
-}
-reset();
-},
-"./time": function (module, require) {
-const digits = value => String(value).padStart(2, '0');
-const dateNames = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short', month: 'short', day: '2-digit', timeZone: 'UTC',
-});
-
-function formatOffset(minutes) {
-  const absolute = Math.abs(minutes);
-  return (minutes < 0 ? '-' : '+') + digits(Math.floor(absolute / 60)) + ':' + digits(absolute % 60);
-}
-
-function zonedTime(instant, requested, options) {
-  let zone = requested;
-  let fallback = false;
-  let formatter;
-  const fields = {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-    hourCycle: 'h23', timeZoneName: 'short',
-  };
-  try {
-    formatter = new Intl.DateTimeFormat('en-GB', { ...fields, timeZone: zone === 'device' ? undefined : zone });
-  } catch {
-    fallback = true;
-    zone = 'device';
-    formatter = new Intl.DateTimeFormat('en-GB', fields);
-  }
-  const parts = Object.fromEntries(formatter.formatToParts(instant).map(part => [part.type, part.value]));
-  const hour = Number(parts.hour) % 24;
-  const minute = Number(parts.minute);
-  const local = Date.UTC(+parts.year, +parts.month - 1, +parts.day, hour, minute);
-  const offset = (local - Math.floor(+instant / 60000) * 60000) / 60000;
-  const calendar = dateNames.formatToParts(new Date(local));
-  const date = Object.fromEntries(calendar.map(part => [part.type, part.value]));
-  const clockHour = options.format === '12h' ? hour % 12 || 12 : hour;
-  const city = formatter.resolvedOptions().timeZone.split('/').pop().replace(/_/g, ' ').toUpperCase();
-  return {
-    hour: options.leadingZero ? digits(clockHour) : String(clockHour),
-    minute, minutes: digits(minute), offset, offsetText: formatOffset(offset), city,
-    period: options.format === '12h' && options.showAMPM ? (hour < 12 ? 'AM' : 'PM') : '',
-    zone: fallback ? 'LOCAL*' : zone === 'device' ? 'LOCAL' : (parts.timeZoneName || city).toUpperCase(),
-    fallback,
-    date: (date.weekday + ' / ' + date.day + ' ' + date.month).toUpperCase(),
-  };
-}
-
-function clockModel(instant, options) {
-  const primary = zonedTime(instant, options.timezone, options);
-  const secondary = options.layout === 'dual' ? zonedTime(instant, options.secondaryTimezone, options) : null;
-  return {
-    primary, secondary,
-    difference: secondary ? formatOffset(secondary.offset - primary.offset) : '',
-    refresh: new Date((Math.floor(+instant / 60000) + 1) * 60000),
-  };
-}
-
-module.exports = { zonedTime, clockModel };
+module.exports = { drawing };
 }
 };
 const cache = Object.create(null);
@@ -647,7 +669,7 @@ function load(id) {
   }
   return cache[id].exports;
 }
-return load("./studio");
+return load("widgets/clock/studio");
 })();</script>
 </body>
 </html>

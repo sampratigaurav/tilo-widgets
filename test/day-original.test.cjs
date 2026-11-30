@@ -1,9 +1,9 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {configure,layouts,editions,presets,traversal}=require('../src/day/config');
-const {dayModel,percentage,durations,cells,dimensions,order,sand}=require('../src/day/engine');
-const {render}=require('../src/day/face');
-const {icons}=require('../src/day/icons');
+const {configure,layouts,editions,presets,traversal}=require('../src/widgets/day/config');
+const {dayModel,percentage,durations,cells,dimensions,order,sand}=require('../src/widgets/day/engine');
+const {render}=require('../src/widgets/day/face');
+const {icons}=require('../src/widgets/day/icons');
 const {join}=require('node:path');
 const {readFileSync}=require('node:fs');
 const {runInNewContext}=require('node:vm');

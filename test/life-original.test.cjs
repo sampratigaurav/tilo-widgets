@@ -3,17 +3,17 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {runInNewContext}=require('node:vm');
-const {configure,publicParameter,registry,editions,presets,traversal}=require('../src/life/config');
+const {configure,publicParameter,registry,editions,presets,traversal}=require('../src/widgets/life/config');
 const {validateProfile,dateIndex,isoDay,normalize,anniversary,monthBoundary,weekRow,horizonFor,groupMilestones,
-  intervalState,intervalIndex,timelineRows,refreshDate}=require('../src/life/model');
-const {calendarGeometry,useGrouped}=require('../src/life/calendar');
-const {localStore,validateLibrary,resolveParameter,empty}=require('../src/life/store');
-const {sample}=require('../src/life/demo');
-const {render}=require('../src/life/face');
-const {DAY,HOUR,civilParts,parseCivil}=require('../src/countdown/time');
-const {rankFill}=require('../src/moon/geometry');
-const {order}=require('../src/day/engine');
-const icons=require('../src/life/icons');
+  intervalState,intervalIndex,timelineRows,refreshDate}=require('../src/widgets/life/model');
+const {calendarGeometry,useGrouped}=require('../src/widgets/life/calendar');
+const {localStore,validateLibrary,resolveParameter,empty}=require('../src/widgets/life/store');
+const {sample}=require('../src/widgets/life/demo');
+const {render}=require('../src/widgets/life/face');
+const {DAY,HOUR,civilParts,parseCivil}=require('../src/widgets/countdown/time');
+const {rankFill}=require('../src/components/radial');
+const {order}=require('../src/widgets/day/engine');
+const icons=require('../src/widgets/life/icons');
 
 const fixture=sample();
 const reference=normalize(fixture.profile,fixture.now);

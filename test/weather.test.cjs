@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { runInNewContext } = require('node:vm');
-const { configure, layouts, editions, presets, reference } = require('../src/weather/config');
-const { condition, normalize, getWeather } = require('../src/weather/provider');
-const { forecastSlots, solarCycle, scaleFor, displayModel } = require('../src/weather/model');
-const { renderWeather, gaugeLevels } = require('../src/weather/face');
-const { icons } = require('../src/weather/icons');
-const { example } = require('../src/weather/sample');
+const { configure, layouts, editions, presets, reference } = require('../src/widgets/weather/config');
+const { condition, normalize, getWeather } = require('../src/widgets/weather/provider');
+const { forecastSlots, solarCycle, scaleFor, displayModel } = require('../src/widgets/weather/model');
+const { renderWeather, gaugeLevels } = require('../src/widgets/weather/face');
+const { icons } = require('../src/widgets/weather/icons');
+const { example } = require('../src/widgets/weather/sample');
 
 const { now, model } = example();
 const epoch = ms => ms / 1000;
