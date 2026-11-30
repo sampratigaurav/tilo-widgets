@@ -1,5 +1,5 @@
 const { drawing } = require('../../rendering/drawing');
-const { glyphs } = require('../../typography/glyphs');
+const { resolveGlyphs } = require('../../typography/glyphs');
 const { original: originalTokens, editions: originalEditions } = require('./config');
 
 const extraGlyphs = {
@@ -32,6 +32,7 @@ function particles(fraction) {
 
 function yearDrawing(options, model, width, height, density) {
   const original = options.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(options);
   const editions = options.theme?.editions ?? originalEditions;
   const d = drawing(options, width, height, density);
   const { led, rectangle, physicalPixel } = d;

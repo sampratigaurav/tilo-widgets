@@ -287,3 +287,103 @@ test('all category parsers preserve legacy inputs and resolve only their support
     assert.equal(options('{malformed').themeId,'original',category);
   }
 });
+
+test('theme engine supports LED geometry variants, panel surface/border tokens, and pluggable glyphs', () => {
+  for (const bad of [
+    { tokens: { ...definition.tokens, surface: 'red' } },
+    { tokens: { ...definition.tokens, border: '#fff' } },
+    { tokens: { ...definition.tokens, borderWidth: 5 } },
+    { tokens: { ...definition.tokens, borderWidth: -1 } },
+    { tokens: { ...definition.tokens, ledShape: 'triangle' } },
+    { typography: { labelFont: 'mono', glyphs: { X: ['11111','10001','10001','10001','10001','10001','11111'] } } },
+    { typography: { labelFont: 'mono', glyphs: { '0': ['11111','10001'] } } },
+    { typography: { labelFont: 'mono', glyphs: { '0': ['1111','10001','10001','10001','10001','10001','11111'] } } },
+    { typography: { labelFont: 'mono', glyphs: { '0': ['11112','10001','10001','10001','10001','10001','11111'] } } },
+  ]) {
+    assert.throws(() => validateTheme({ ...input, ...bad }), TypeError);
+  }
+
+  const squareTheme = validateTheme({ ...definition, id: 'retro-square', tokens: { ...definition.tokens, ledShape: 'square' } });
+  const circleTheme = validateTheme({ ...definition, id: 'cute-circle', tokens: { ...definition.tokens, ledShape: 'circle' } });
+  const diamondTheme = validateTheme({ ...definition, id: 'gem-diamond', tokens: { ...definition.tokens, ledShape: 'diamond' } });
+  const ringTheme = validateTheme({ ...definition, id: 'min-ring', tokens: { ...definition.tokens, ledShape: 'ring' } });
+
+  const customOne = ['11111','11111','11111','11111','11111','11111','11111'];
+  const panelGlyphTheme = validateTheme({
+    ...definition,
+    id: 'stage5-test',
+    tokens: { ...definition.tokens, surface: '#1E293B', border: '#38BDF8', borderWidth: 1.5, ledShape: 'diamond' },
+    typography: { labelFont: 'system', glyphs: { '1': customOne } },
+  });
+  assert.ok(Object.isFrozen(panelGlyphTheme.typography.glyphs) && Object.isFrozen(panelGlyphTheme.typography.glyphs['1']));
+
+  const scoped = createRegistry([definition, squareTheme, circleTheme, diamondTheme, ringTheme, panelGlyphTheme]);
+
+  // LED shapes (core LED is emitted after halos)
+  const sqCmd = drawing(configure({ theme: 'retro-square' }, undefined, scoped), 158, 158, 2);
+  sqCmd.led(10, 10, 8, 8, 1);
+  assert.equal(sqCmd.commands().at(-1).radius, 0);
+  assert.equal(sqCmd.commands().at(-1).shape, undefined);
+
+  const ciCmd = drawing(configure({ theme: 'cute-circle' }, undefined, scoped), 158, 158, 2);
+  ciCmd.led(10, 10, 8, 8, 1);
+  assert.equal(ciCmd.commands().at(-1).radius, 4 * (158 / 338));
+
+  const diCmd = drawing(configure({ theme: 'gem-diamond' }, undefined, scoped), 158, 158, 2);
+  diCmd.led(10, 10, 8, 8, 1);
+  assert.equal(diCmd.commands().at(-1).shape, 'diamond');
+
+  const riCmd = drawing(configure({ theme: 'min-ring' }, undefined, scoped), 158, 158, 2);
+  riCmd.led(10, 10, 8, 8, 1);
+  assert.equal(riCmd.commands().at(-1).shape, 'ring');
+
+  // Panel surface & border in drawing() and Life widget
+  const pCmd = drawing(configure({ theme: 'stage5-test' }, undefined, scoped), 158, 158, 2);
+  pCmd.panel(10, 10, 100, 40, 4);
+  const pOut = pCmd.commands();
+  assert.equal(pOut[0].color, '#1E293B');
+  assert.equal(pOut.filter(c => c.color === '#38BDF8').length, 4);
+
+  const lifeCfg = require('../src/widgets/life/config').configure({ layout: 'decades-dashboard', theme: 'stage5-test' }, 'large', undefined, scoped);
+  const { profile, now } = require('../src/widgets/life/demo').sample();
+  const lifeModel = require('../src/widgets/life/model').normalize(profile, now);
+  const lifeOut = require('../src/widgets/life/face').render(lifeCfg, lifeModel, 338, 356, 2);
+  assert.ok(lifeOut.some(c => c.color === '#1E293B'));
+  assert.ok(lifeOut.some(c => c.color === '#38BDF8'));
+
+  // Pluggable glyphs in Clock (11:11 renders 4 full 5x7 blocks = 140 active LEDs)
+  const clockOpts = configure({ layout: 'compact', theme: 'stage5-test', timezone: 'UTC' }, 'small', scoped);
+  const clockOut = drawFace(clockOpts, clockModel(new Date('2026-11-29T11:11:00Z'), clockOpts), 158, 158, 2);
+  assert.ok(clockOut.filter(c => c.type === 'rect' && c.shape === 'diamond').length >= 140);
+
+  // Browser & Scriptable adapters handle diamond & ring commands
+  const { paintCommands } = require('../src/platform/browser/canvas');
+  const ops = [];
+  const fakeCanvas = {
+    getContext: () => ({
+      scale: () => {}, fillRect: () => {}, beginPath: () => {}, moveTo: () => ops.push('move'),
+      lineTo: () => {}, closePath: () => {}, fill: () => ops.push('fill'), roundRect: () => {},
+      stroke: () => ops.push('stroke'), fillText: () => {},
+    }),
+  };
+  paintCommands(fakeCanvas, [...diCmd.commands(), ...riCmd.commands()], 158, 158, 2, panelGlyphTheme.tokens);
+  assert.ok(ops.includes('move') && ops.includes('fill') && ops.includes('stroke'));
+
+  const scriptableOps = [];
+  const imageSrc = readFileSync(join(__dirname, '../src/platform/scriptable/image.js'), 'utf8');
+  const imageModule = { exports: {} };
+  runInNewContext(imageSrc, {
+    module: imageModule, exports: imageModule.exports,
+    require: id => id.endsWith('original') ? require('../src/themes/original') : require('../src/rendering/frames'),
+    DrawContext: class {
+      setFillColor() {} setStrokeColor() {} setLineWidth() {} fillRect() {}
+      addPath() {} fillPath() { scriptableOps.push('fillPath'); } strokePath() { scriptableOps.push('strokePath'); }
+      getImage() { return scriptableOps; }
+    },
+    Size: class {}, Rect: class { constructor(x,y,w,h){this.x=x;this.y=y;this.width=w;this.height=h;} },
+    Point: class {}, Color: class {}, Path: class { move(){} addLine(){} closeSubpath(){} addRoundedRect(){} addRect(){} },
+    Font: { regularMonospacedSystemFont: () => ({}), systemFont: () => ({}) },
+  });
+  imageModule.exports.imageFor([...diCmd.commands(), ...riCmd.commands()], 158, 158, panelGlyphTheme.tokens);
+  assert.ok(scriptableOps.includes('fillPath') && scriptableOps.includes('strokePath'));
+});

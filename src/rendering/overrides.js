@@ -31,7 +31,8 @@ function validCommand(command) {
   if (!command || !['rect','text'].includes(command.type) || !hex(command.color) ||
       ![command.x,command.y,command.w,command.h].every(Number.isFinite) || command.w <= 0 || command.h <= 0) return false;
   if (command.type === 'rect') return Number.isFinite(command.alpha) && command.alpha >= 0 && command.alpha <= 1 &&
-    Number.isFinite(command.radius) && command.radius >= 0;
+    Number.isFinite(command.radius) && command.radius >= 0 &&
+    (command.shape === undefined || ['diamond', 'ring'].includes(command.shape));
   return typeof command.text === 'string' && Number.isFinite(command.size) && command.size > 0 &&
     ['left','center','right'].includes(command.align) && [undefined,'mono','system'].includes(command.font);
 }

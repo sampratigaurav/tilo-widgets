@@ -1,5 +1,5 @@
 const { renderFace } = require('../../rendering/overrides');
-const { glyphs } = require('../../typography/glyphs');
+const { resolveGlyphs } = require('../../typography/glyphs');
 const { original: originalTokens } = require('./config');
 const { drawing } = require('../../rendering/drawing');
 
@@ -18,6 +18,7 @@ function drawFace(options, model, width, height, density = 2) {
 
 function renderDefault(options, model, width, height, density = 2) {
   const original = options.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(options);
   const { led, label, rule, commands, physicalPixel, refWidth } = drawing(options, width, height, density);
 
   function matrix(text, x, y, w, h, preferred, brightness = 1, align = 'center') {

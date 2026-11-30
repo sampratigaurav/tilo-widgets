@@ -2,7 +2,7 @@ const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
 const { calendar } = require('../../core/year-calendar');
 
-const { glyphs } = require('../../typography/glyphs');
+const { resolveGlyphs } = require('../../typography/glyphs');
 const { original: originalTokens,metricNames } = require('./config');
 const { occupied,overlaps,placeTracks,duration,day,minute,clamp } = require('./engine');
 const { icons } = require('./icons');
@@ -21,6 +21,7 @@ function render(o,m,width,height,density=2){
 
 function renderDefault(o,m,width,height,density=2){
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
   const [W,H]=o.referenceSize;
   const warning=(m.spec.access==='required' || (m.spec.access==='optional' && o.selectionMode!=='none') || o.layout==='command')&&!m.data
     ? unavailable[m.source.status] : m.source.rejected?'PARTIAL CALENDAR DATA':'';

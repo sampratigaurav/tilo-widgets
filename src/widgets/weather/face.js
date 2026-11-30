@@ -1,12 +1,11 @@
 const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
-const { glyphs } = require('../../typography/glyphs');
+const { resolveGlyphs } = require('../../typography/glyphs');
 const { icons } = require('./icons');
 const { original: originalTokens, editions: originalEditions, metrics } = require('./config');
 const { conditionLabels } = require('./model');
 
-const weatherGlyphs = {
-  ...glyphs,
+const extraWeatherGlyphs = {
   '-': ['000', '000', '000', '111', '000', '000', '000'],
   '—': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'],
   '°': ['111', '101', '111'],
@@ -27,6 +26,7 @@ function renderWeather(options, m, width, height, density = 2) {
 
 function renderDefault(options, m, width, height, density = 2) {
   const original = options.theme?.tokens ?? originalTokens;
+  const weatherGlyphs = { ...resolveGlyphs(options), ...extraWeatherGlyphs };
   const editions = options.theme?.editions ?? originalEditions;
   const iconColors = {
     sun: editions.amber, cloud: original.dim, rain: editions['ice-blue'], moon: editions.lavender,

@@ -1,6 +1,6 @@
 const { renderFace } = require('../../rendering/overrides');
 const {drawing}=require('../../rendering/drawing');
-const {glyphs}=require('../../typography/glyphs');
+const {resolveGlyphs}=require('../../typography/glyphs');
 const {order}=require('../../components/matrix');
 const {ringCells,ringPoint,rankFill}=require('../../components/radial');
 const {civilParts,DAY}=require('../../core/civil-time');
@@ -22,6 +22,8 @@ function render(o,m,width,height,density=2){
 
 function renderDefault(o,m,width,height,density=2){
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
+  const surface = original.surface ?? panel;
   const [W,H]=o.referenceSize, inset=insetFor[o.family], spec=o.spec;
   const d=drawing(o,width,height,density), base=drawing(o,width,height,density);
   const head=o.showHeader&&!o.pureDisplay,foot=o.showFooter&&!o.pureDisplay;
@@ -150,7 +152,7 @@ function renderDefault(o,m,width,height,density=2){
   }
   const decadeName=()=>groups[Math.floor(age/10)]?'YOUR '+groups[Math.floor(age/10)]:'AGES '+Math.floor(age/10)*10+'–'+(Math.floor(age/10)*10+9);
   function stats(x,y,w,h,name,amount){
-    base.rectangle(x,y,w,h,panel,1,5);
+    base.panel(x,y,w,h,5,surface);
     text(name,x+8,y+8,w-16,7);
     hero(count(amount),x+8,y+21,w-16,Math.min(26,h*.48));
   }
@@ -218,7 +220,7 @@ function renderDefault(o,m,width,height,density=2){
     const y0=large?42:37;
     for(let i=0;i<total;i++){
       const x=inset+i%cols*dx,y=y0+Math.floor(i/cols)*dy,w=dx-4,h=dy-4;
-      base.rectangle(x,y,w,h,panel,1,4);
+      base.panel(x,y,w,h,4,surface);
       const set=years.slice(i*10,i*10+10);
       if(large){
         text('AGE '+i*10+'–'+(i*10+set.length-1),x+7,y+8,w-14,7);
@@ -372,7 +374,7 @@ function renderDefault(o,m,width,height,density=2){
         values.forEach(([name,v],i)=>{
           const x=20+i%2*153,y=241+Math.floor(i/2)*49;
           if(typeof v==='string'){
-            base.rectangle(x,y,145,44,panel,1,5);
+            base.panel(x,y,145,44,5,surface);
             text(name,x+8,y+7,129,7);hero(v,x+8,y+18,129,18);
           }else stats(x,y,145,44,name,v);
         });

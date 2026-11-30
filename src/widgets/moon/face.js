@@ -1,6 +1,6 @@
 const { renderFace } = require('../../rendering/overrides');
 const {drawing} = require('../../rendering/drawing');
-const {glyphs} = require('../../typography/glyphs');
+const {resolveGlyphs} = require('../../typography/glyphs');
 const {order} = require('../../components/matrix');
 const {clock} = require('../../core/calendar-clock');
 const {original: originalTokens,accents} = require('./config');
@@ -23,6 +23,8 @@ function render(o,m,width,height,density=2) {
 
 function renderDefault(o,m,width,height,density=2) {
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
+  const surface = original.surface ?? tile;
   const [W]=o.referenceSize;
   const small=o.family==='small', margin=small?14:18;
   const footer=m.provider==='unavailable'?'ASTRONOMY UNAVAILABLE':
@@ -124,7 +126,7 @@ function renderDefault(o,m,width,height,density=2) {
     const start=(W-width*cols)/2+width/2;
     phaseNames.forEach((key,i)=>{
       const cx=start+(i%cols)*width,cy=y0+Math.floor(i/cols)*spacing,selected=i===phase.index&&o.highlightCurrentPhase;
-      if(selected){backdrop.rectangle(cx-width/2+1,cy-25,width-2,grid?42:64,tile,1,4);outline(cx-width/2+1,cy-25,width-2,grid?42:64,current);}
+      if(selected){backdrop.panel(cx-width/2+1,cy-25,width-2,grid?42:64,4,surface);outline(cx-width/2+1,cy-25,width-2,grid?42:64,current);}
       icon(key,cx,cy-(grid?5:0),grid?23:27);
       if(o.showPhaseLabels)text(grid?String(i+1).padStart(2,'0'):shortPhases[i],cx-width/2,cy+(grid?8:25),width,6,'center',selected?current:original.secondary);
     });

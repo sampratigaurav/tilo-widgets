@@ -1,6 +1,6 @@
 const { renderFace } = require('../../rendering/overrides');
 const {drawing}=require('../../rendering/drawing');
-const {glyphs}=require('../../typography/glyphs');
+const {resolveGlyphs}=require('../../typography/glyphs');
 const {original: originalTokens}=require('./config');
 const {percentage,durations,cells,dimensions,order,sand,parseClock}=require('./engine');
 const {icons}=require('./icons');
@@ -20,6 +20,7 @@ function render(o,m,width,height,density=2){
 
 function renderDefault(o,m,width,height,density=2){
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
   const [W,H]=o.referenceSize;
   const stateStatus=m.state==='invalid'?'SETUP / CHECK TIME WINDOW':m.phaseError?'SETUP / CHECK FOUR PHASES':
     m.state==='before'?'WAITING'+(o.showNextWindowStart&&m.nextStart?' / STARTS '+m.c.time(m.nextStart):''):

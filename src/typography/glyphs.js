@@ -14,4 +14,9 @@ const glyphs = {
   'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
 };
 
-module.exports = { glyphs };
+function resolveGlyphs(options) {
+  const custom = options?.theme?.typography?.glyphs;
+  return custom ? { ...glyphs, ...custom } : glyphs;
+}
+
+module.exports = { glyphs, resolveGlyphs };

@@ -159,15 +159,39 @@ function imageFor(face, w, h, theme = original) {
       else canvas.setTextAlignedLeft();
       canvas.drawTextInRect(item.text, rect);
     } else {
-      canvas.setFillColor(new Color(item.color, item.alpha));
-      if (item.radius) {
-        const radius = Math.min(item.radius, item.w / 2, item.h / 2);
+      if (item.shape === 'diamond') {
+        canvas.setFillColor(new Color(item.color, item.alpha));
         const path = new Path();
-        path.addRoundedRect(rect, radius, radius);
+        const cx = item.x + item.w / 2, cy = item.y + item.h / 2;
+        path.move(new Point(cx, item.y));
+        path.addLine(new Point(item.x + item.w, cy));
+        path.addLine(new Point(cx, item.y + item.h));
+        path.addLine(new Point(item.x, cy));
+        path.closeSubpath();
         canvas.addPath(path);
         canvas.fillPath();
+      } else if (item.shape === 'ring') {
+        const stroke = Math.max(0.5, Math.min(item.w, item.h) * 0.16);
+        const inset = new Rect(item.x + stroke / 2, item.y + stroke / 2, Math.max(0.5, item.w - stroke), Math.max(0.5, item.h - stroke));
+        const radius = Math.min(item.radius, inset.width / 2, inset.height / 2);
+        const path = new Path();
+        if (radius) path.addRoundedRect(inset, radius, radius);
+        else path.addRect(inset);
+        canvas.setStrokeColor(new Color(item.color, item.alpha));
+        canvas.setLineWidth(stroke);
+        canvas.addPath(path);
+        canvas.strokePath();
       } else {
-        canvas.fillRect(rect);
+        canvas.setFillColor(new Color(item.color, item.alpha));
+        if (item.radius) {
+          const radius = Math.min(item.radius, item.w / 2, item.h / 2);
+          const path = new Path();
+          path.addRoundedRect(rect, radius, radius);
+          canvas.addPath(path);
+          canvas.fillPath();
+        } else {
+          canvas.fillRect(rect);
+        }
       }
     }
   }
@@ -328,6 +352,9 @@ const idSyntax = value => typeof value === 'string' && value.length <= 32 && /^[
 const ranges = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const fields = ['schemaVersion', 'id', 'label', 'tokens', 'editions', 'presets', 'typography'];
 const tokenColors = ['background', 'white', 'inactive', 'secondary', 'divider', 'dim'];
+const optionalTokenColors = ['surface', 'border'];
+const ledShapes = ['rounded', 'square', 'circle', 'diamond', 'ring'];
+const glyphKeys = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'P', 'A', 'M'];
 const editionIds = ['white', 'lavender', 'ice-blue', 'phosphor', 'amber', 'crimson'];
 const presetIds = ['classic', 'soft-glow', 'neon', 'night'];
 
@@ -363,8 +390,23 @@ function validateTheme(definition) {
   if (schemaVersion !== 1 || !idSyntax(id) || typeof label !== 'string' || !label.trim()) {
     throw new TypeError('Invalid theme version, ID or label');
   }
-  object(tokens, 'tokens', [...tokenColors, 'gap', 'roundness', 'segments']);
+  object(tokens, 'tokens', [...tokenColors, 'gap', 'roundness', 'segments'], [...optionalTokenColors, 'borderWidth', 'ledShape']);
   const colors = checkedMap(Object.fromEntries(tokenColors.map(key => [key, tokens[key]])), 'tokens', tokenColors, hex);
+  const extraTokens = Object.create(null);
+  for (const key of optionalTokenColors) {
+    if (owns(tokens, key)) {
+      if (!hex(tokens[key])) throw new TypeError('Invalid theme tokens.' + key);
+      extraTokens[key] = tokens[key];
+    }
+  }
+  if (owns(tokens, 'borderWidth')) {
+    if (!ranges(tokens.borderWidth, 0, 4)) throw new TypeError('Invalid theme geometry');
+    extraTokens.borderWidth = tokens.borderWidth;
+  }
+  if (owns(tokens, 'ledShape')) {
+    if (!ledShapes.includes(tokens.ledShape)) throw new TypeError('Invalid theme LED shape');
+    extraTokens.ledShape = tokens.ledShape;
+  }
   if (!ranges(tokens.gap, 0, 1) || !ranges(tokens.roundness, 0, .5) ||
       !Number.isInteger(tokens.segments) || !ranges(tokens.segments, 12, 120)) {
     throw new TypeError('Invalid theme geometry');
@@ -376,8 +418,21 @@ function validateTheme(definition) {
     if (!ranges(p.glow, 0, 1) || !ranges(p.brightness, .2, 1)) throw new TypeError('Invalid theme preset ' + key);
     return [key, Object.freeze({glow:p.glow, brightness:p.brightness})];
   }));
-  object(typography, 'typography', ['labelFont']);
+  object(typography, 'typography', ['labelFont'], ['glyphs']);
   if (!['mono','system'].includes(typography.labelFont)) throw new TypeError('Invalid theme label font');
+  const fixedTypography = { labelFont: typography.labelFont };
+  if (owns(typography, 'glyphs')) {
+    object(typography.glyphs, 'typography.glyphs', [], glyphKeys);
+    const customGlyphs = Object.create(null);
+    for (const key of Reflect.ownKeys(typography.glyphs)) {
+      const rows = typography.glyphs[key];
+      if (!Array.isArray(rows) || rows.length !== 7 || !rows.every(row => typeof row === 'string' && /^[01]{5}$/.test(row))) {
+        throw new TypeError('Invalid theme typography.glyphs.' + key);
+      }
+      customGlyphs[key] = Object.freeze([...rows]);
+    }
+    fixedTypography.glyphs = Object.freeze(customGlyphs);
+  }
 
   const components = Object.create(null), layouts = Object.create(null);
   if (owns(definition, 'components')) {
@@ -398,13 +453,13 @@ function validateTheme(definition) {
   }
   return Object.freeze({
     schemaVersion, id, label:label.trim(),
-    tokens:Object.freeze({...colors, gap:tokens.gap, roundness:tokens.roundness, segments:tokens.segments}),
+    tokens:Object.freeze({...colors, ...extraTokens, gap:tokens.gap, roundness:tokens.roundness, segments:tokens.segments}),
     editions:checkedMap(editions, 'editions', editionIds, hex), presets:Object.freeze(fixedPresets),
-    typography:Object.freeze({labelFont:typography.labelFont}),
+    typography:Object.freeze(fixedTypography),
     components:Object.freeze(components), layouts:Object.freeze(layouts),
   });
 }
-module.exports = {validateTheme, owns, hex, idSyntax};
+module.exports = {validateTheme, owns, hex, idSyntax, ledShapes, glyphKeys};
 },
 "themes/layouts": function (module, require) {
 // Static override allowlist. The compatibility test checks it against the layout registries.
@@ -814,7 +869,7 @@ const { renderFace } = require("rendering/overrides");
 const { drawing } = require("rendering/drawing");
 const { calendar } = require("core/year-calendar");
 
-const { glyphs } = require("typography/glyphs");
+const { resolveGlyphs } = require("typography/glyphs");
 const { original: originalTokens,metricNames } = require("widgets/calendar/config");
 const { occupied,overlaps,placeTracks,duration,day,minute,clamp } = require("widgets/calendar/engine");
 const { icons } = require("widgets/calendar/icons");
@@ -833,6 +888,7 @@ function render(o,m,width,height,density=2){
 
 function renderDefault(o,m,width,height,density=2){
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
   const [W,H]=o.referenceSize;
   const warning=(m.spec.access==='required' || (m.spec.access==='optional' && o.selectionMode!=='none') || o.layout==='command')&&!m.data
     ? unavailable[m.source.status] : m.source.rejected?'PARTIAL CALENDAR DATA':'';
@@ -1301,7 +1357,8 @@ function validCommand(command) {
   if (!command || !['rect','text'].includes(command.type) || !hex(command.color) ||
       ![command.x,command.y,command.w,command.h].every(Number.isFinite) || command.w <= 0 || command.h <= 0) return false;
   if (command.type === 'rect') return Number.isFinite(command.alpha) && command.alpha >= 0 && command.alpha <= 1 &&
-    Number.isFinite(command.radius) && command.radius >= 0;
+    Number.isFinite(command.radius) && command.radius >= 0 &&
+    (command.shape === undefined || ['diamond', 'ring'].includes(command.shape));
   return typeof command.text === 'string' && Number.isFinite(command.size) && command.size > 0 &&
     ['left','center','right'].includes(command.align) && [undefined,'mono','system'].includes(command.font);
 }
@@ -1335,20 +1392,22 @@ function drawing(options, width, height, density, theme = options.theme?.tokens 
   const snap = value => Math.round(value * density) / density;
   const physicalPixel = 1 / (density * scale);
 
-  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0) {
+  function shape(layer, x, y, w, h, color, alpha = 1, radius = 0, shapeKind) {
     const left = snap(originX + x * scale);
     const top = snap(originY + y * scale);
-    layer.push({
+    const command = {
       type: 'rect', x: left, y: top,
       w: Math.max(1 / density, snap(originX + (x + w) * scale) - left),
       h: Math.max(1 / density, snap(originY + (y + h) * scale) - top),
       color, alpha, radius: radius * scale,
-    });
+    };
+    if (shapeKind === 'diamond' || shapeKind === 'ring') command.shape = shapeKind;
+    layer.push(command);
   }
 
-  function emitLED(x, y, w, h, intensity, radius, color, glow) {
+  function emitLED(x, y, w, h, intensity, radius, color, glow, shapeKind) {
     if (intensity === 0) {
-      if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
+      if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius, shapeKind);
       return;
     }
     const brightness = intensity * options.brightness;
@@ -1359,13 +1418,18 @@ function drawing(options, width, height, density, theme = options.theme?.tokens 
           color, glow * brightness * opacity, radius + spread);
       }
     }
-    shape(cores, x, y, w, h, color, brightness, radius);
+    shape(cores, x, y, w, h, color, brightness, radius, shapeKind);
   }
 
+  const ledShape = theme.ledShape ?? 'rounded';
+  const coreShape = (ledShape === 'diamond' || ledShape === 'ring') ? ledShape : undefined;
   const override = options.theme?.components.led;
   const optionView = override ? readOnly(options) : null;
-  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
-    if (!override) { emitLED(x,y,w,h,intensity,radius,color,glow); return; }
+  function led(x, y, w, h, intensity, radius, color = options.color, glow = options.glow) {
+    const defaultRadius = ledShape === 'square' ? 0
+      : ledShape === 'circle' ? Math.min(w, h) / 2
+      : (radius ?? options.roundness * Math.min(w, h));
+    if (!override) { emitLED(x,y,w,h,intensity,defaultRadius,color,glow,coreShape); return; }
     let visual;
     let calls = 0;
     const emitDefault = (patch = {}) => {
@@ -1374,16 +1438,16 @@ function drawing(options, width, height, density, theme = options.theme?.tokens 
           Reflect.ownKeys(patch).some(key => !['color','glow','radius'].includes(key))) {
         throw new TypeError('Invalid LED visual patch');
       }
-      const {color:ink=color,glow:strength=glow,radius:corner=radius} = patch;
+      const {color:ink=color,glow:strength=glow,radius:corner=defaultRadius} = patch;
       if (!hex(ink) || !Number.isFinite(strength) || strength < 0 || strength > 1 ||
           !Number.isFinite(corner) || corner < 0 || ('radius' in patch && corner > Math.min(w,h)/2)) {
         throw new TypeError('Invalid LED visual patch');
       }
       visual = [corner,ink,strength];
     };
-    override(Object.freeze({x,y,w,h,intensity,radius,color,glow,options:optionView,tokens:theme,emitDefault}));
+    override(Object.freeze({x,y,w,h,intensity,radius:defaultRadius,color,glow,options:optionView,tokens:theme,emitDefault}));
     if (calls !== 1 || !visual) throw new TypeError('LED emitDefault must be called exactly once with a valid patch');
-    emitLED(x,y,w,h,intensity,...visual);
+    emitLED(x,y,w,h,intensity,...visual,coreShape);
   }
 
   function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
@@ -1401,7 +1465,19 @@ function drawing(options, width, height, density, theme = options.theme?.tokens 
 
   const commands = () => [...inactive, ...halos, ...cores, ...overlays];
   const rectangle = (...args) => shape(overlays, ...args);
-  return { led, label, rule, rectangle, commands, physicalPixel, refWidth };
+  function panel(x, y, w, h, radius = 0, fallbackColor = theme.surface, alpha = 1) {
+    const fill = theme.surface ?? fallbackColor;
+    if (fill) shape(overlays, x, y, w, h, fill, alpha, radius);
+    const strokeWidth = theme.border ? (theme.borderWidth ?? 1) : 0;
+    if (theme.border && strokeWidth > 0) {
+      const bw = Math.min(strokeWidth, w / 3, h / 3);
+      shape(overlays, x, y, w, bw, theme.border, alpha);
+      shape(overlays, x, y + h - bw, w, bw, theme.border, alpha);
+      shape(overlays, x, y, bw, h, theme.border, alpha);
+      shape(overlays, x + w - bw, y, bw, h, theme.border, alpha);
+    }
+  }
+  return { led, label, rule, rectangle, panel, commands, physicalPixel, refWidth };
 }
 
 module.exports = { drawing };
@@ -1423,7 +1499,12 @@ const glyphs = {
   'M': '10001/11011/10101/10101/10001/10001/10001'.split('/'),
 };
 
-module.exports = { glyphs };
+function resolveGlyphs(options) {
+  const custom = options?.theme?.typography?.glyphs;
+  return custom ? { ...glyphs, ...custom } : glyphs;
+}
+
+module.exports = { glyphs, resolveGlyphs };
 },
 "widgets/calendar/icons": function (module, require) {
 const icons = {

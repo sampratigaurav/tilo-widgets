@@ -1,6 +1,6 @@
 const { renderFace } = require('../../rendering/overrides');
 const {drawing}=require('../../rendering/drawing');
-const {glyphs}=require('../../typography/glyphs');
+const {resolveGlyphs}=require('../../typography/glyphs');
 const {order,sand}=require('../../components/matrix');
 const {ringCells,ringPoint,rankFill}=require('../../components/radial');
 const {formatDuration,visualDuration,urgency,calendarCells,categories}=require('./model');
@@ -19,6 +19,8 @@ function render(o,m,width,height,density=2){
 
 function renderDefault(o,m,width,height,density=2){
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
+  const surface = original.surface ?? panel;
   const editions = o.theme?.editions ?? originalEditions;
   const [W,H]=o.referenceSize, inset=SPACING[o.family], face=drawing(o,width,height,density);
   const backdrop=drawing(o,width,height,density);
@@ -335,7 +337,7 @@ function renderDefault(o,m,width,height,density=2){
       if(!rows.length)return textStatus('EMPTY');
       rows.forEach((row,i)=>{
         const x=20+i%2*153,y=43+Math.floor(i/2)*145,c=colorOf(row);
-        backdrop.rectangle(x,y,145,135,panel,1,8);
+        backdrop.panel(x,y,145,135,8,surface);
         text(eventName(row,'EVENT'),x+12,y+17,121,9);
         hero(metric(row).short,x+12,y+43,121,32,'left',c);
         grid(x+12,y+83,122,25,12,2,quantity(row),'horizontal',c);

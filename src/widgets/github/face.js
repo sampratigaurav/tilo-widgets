@@ -1,6 +1,6 @@
 const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
-const { glyphs } = require('../../typography/glyphs');
+const { resolveGlyphs } = require('../../typography/glyphs');
 const { icons } = require('./icons');
 const { palettes, metrics, original: originalTokens } = require('./config');
 const { weekday, months, formatDay, intensity, chartScale, stats } = require('./calendar');
@@ -26,6 +26,7 @@ function composition(o, m, width, height, density) {
 
 function renderDefault(o, m, width, height, density) {
   const original = o.theme?.tokens ?? originalTokens;
+  const glyphs = resolveGlyphs(o);
   const d = drawing(o,width,height,density);
   const { led, rectangle, label, rule, physicalPixel } = d;
   const scale = palettes[o.palette];
