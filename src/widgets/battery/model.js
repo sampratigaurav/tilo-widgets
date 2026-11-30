@@ -1,9 +1,15 @@
 const { editions, original } = require('./config');
 
-const stateColors = {
-  normal: original.white, full: editions['ice-blue'], charging: editions.phosphor,
-  low: editions.amber, critical: editions.crimson, unknown: original.secondary, unavailable: original.secondary,
-};
+function colorsFor(original, editions) {
+  return {
+    normal: original.white, full: editions['ice-blue'], charging: editions.phosphor,
+    low: editions.amber, critical: editions.crimson, unknown: original.secondary, unavailable: original.secondary,
+  };
+}
+const stateColors = colorsFor(original, editions);
+function batteryColors(options) {
+  return options.theme ? colorsFor(options.theme.tokens, options.theme.editions) : stateColors;
+}
 const stateLabels = {
   normal: 'DISCHARGING', full: 'FULLY CHARGED', charging: 'CHARGING', low: 'LOW BATTERY',
   critical: 'CRITICAL LEVEL', unknown: 'POWER STATE UNKNOWN', unavailable: 'DATA UNAVAILABLE',
@@ -34,6 +40,8 @@ function getBatteryData(device, now = new Date()) {
 }
 
 function batteryModel(data, options) {
+  const stateColors = batteryColors(options);
+  const tokens = options.theme?.tokens ?? original;
   const value = data.percentage;
   const critical = data.available && value <= options.thresholds.critical;
   const low = data.available && value <= options.thresholds.low;
@@ -48,7 +56,7 @@ function batteryModel(data, options) {
     ...data, value, critical, low, zone, semanticState: state, status: stateLabels[state],
     icon: stateIcons[state], refreshMinutes, depleted, target,
     targetDifference: target === null ? null : Math.max(0, target - value),
-    color: options.colorMode === 'custom' ? options.color : options.colorMode === 'monochrome' ? original.white :
+    color: options.colorMode === 'custom' ? options.color : options.colorMode === 'monochrome' ? tokens.white :
       options.colorMode === 'instrument' && data.available ? stateColors[zone] : stateColors[state],
   };
 }
@@ -76,4 +84,4 @@ function needlePoint(cx, cy, radius, percentage) {
   return { x: cx + radius * Math.cos(angle), y: cy - radius * Math.sin(angle) };
 }
 module.exports = { batteryReading, getBatteryData, batteryModel, segmentFraction, ringActiveCount, matrixCells,
-  needlePoint, stateColors };
+  needlePoint, stateColors, batteryColors };

@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const { configure, layouts, palettes, metrics, presets, reference, original } = require('./config');
 const { composition, icons } = require('./face');
@@ -59,7 +60,7 @@ function set(key,value) {
   else el(key).value = value ?? '';
 }
 function defaults(layout,reset) {
-  const cfg = configure(layout);
+  const cfg = configure(themes.parameter({layout}));
   for (const [key,value] of Object.entries(cfg)) {
     if (!(key in fields)) continue;
     if (!reset && ['username','accountId','featuredRepository'].includes(key)) continue;
@@ -78,7 +79,7 @@ function paint(canvas, options, model) {
   canvas.height = h * density;
   canvas.style.aspectRatio = w + ' / ' + h;
   canvas.setAttribute('aria-label', pretty(options.layout) + ' GitHub preview');
-  paintCommands(canvas, composition(options, model, w, h, density), w, h, density, original);
+  paintCommands(canvas, composition(options, model, w, h, density), w, h, density, options.theme.tokens);
 }
 
 
@@ -94,7 +95,7 @@ function update() {
   cfg.fixedThresholds = el('thresholds').value.split(',').map(Number);
   cfg.modules = Array.from({length:4},(_,i)=>el('module'+i).value);
   cfg.goals = {enabled:el('goalEnabled').checked,annualContributions:Number(el('annualGoal').value)};
-  const o = configure(cfg);
+  const o = configure(themes.parameter(cfg));
   const spec = layouts[o.layout];
   const is = (...names)=>names.includes(o.layout);
   const repo = !!spec.repositories;
@@ -120,16 +121,17 @@ function update() {
   preview.style.setProperty('--display-width',o.family === 'large' ? '350px' : '470px');
   paint(preview,o,viewModel(demo(o,Number(el('density').value)),o));
   // Export the validated configuration only. Simulation and credentials have no export fields.
-  output.value = JSON.stringify({...cfg,username:o.username,accountId:o.accountId,repositories:o.repositories,
+  output.value = JSON.stringify({...themes.parameter(cfg),username:o.username,accountId:o.accountId,repositories:o.repositories,
     featuredRepository:o.featuredRepository,fixedThresholds:o.fixedThresholds,modules:o.modules});
   status.textContent = '';
 }
-function reset() { defaults('commit',true); update(); }
+function reset() { themes.reset(); defaults('commit',true); update(); }
+const themes = themeControl(form, configure);
 form.addEventListener('submit',event=>event.preventDefault());
 form.addEventListener('input',event=>{
   if (event.target === el('layout')) defaults(el('layout').value,false);
   if (event.target === el('preset')) {
-    const p = presets[el('preset').value]; set('glow',p.glow*100); set('brightness',p.brightness*100);
+    const p = themes.current().presets[el('preset').value]; set('glow',p.glow*100); set('brightness',p.brightness*100);
   }
   update();
 });

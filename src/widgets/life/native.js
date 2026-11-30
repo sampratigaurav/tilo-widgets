@@ -31,12 +31,13 @@ async function run(defaultParameter){
     const now=Date.now(), demo=p.demo?sample():null;
     const profile=demo?.profile??library.profile;
     const o=configure(p.demo?{showHorizonPercentage:true,showBirthEntry:true,...p}:p,family,profile);
+    widget.backgroundColor = new Color(o.theme.tokens.background);
     const m=normalize(profile,demo?.now??now);
     const [width,height]=nativeSize(Device.screenSize(),o.family);
     widget.setPadding(0,0,0,0);
     widget.refreshAfterDate=demo?new Date(now+3600000):refreshDate(now,m);
     widget.addSpacer();
-    const image=widget.addImage(imageFor(render(o,m,width,height,Device.screenScale()),width,height));
+    const image=widget.addImage(imageFor(render(o,m,width,height,Device.screenScale()),width,height,o.theme.tokens));
     image.imageSize=new Size(width,height);image.applyFittingContentMode();image.centerAlignImage();
     widget.addSpacer();
     if(config.runsInApp){

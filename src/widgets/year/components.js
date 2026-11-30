@@ -1,6 +1,6 @@
 const { drawing } = require('../../rendering/drawing');
 const { glyphs } = require('../../typography/glyphs');
-const { original, editions } = require('./config');
+const { original: originalTokens, editions: originalEditions } = require('./config');
 
 const extraGlyphs = {
   '%': ['11001', '11010', '00100', '01000', '10110', '00110', '00000'],
@@ -31,11 +31,13 @@ function particles(fraction) {
 }
 
 function yearDrawing(options, model, width, height, density) {
+  const original = options.theme?.tokens ?? originalTokens;
+  const editions = options.theme?.editions ?? originalEditions;
   const d = drawing(options, width, height, density);
   const { led, rectangle, physicalPixel } = d;
   const mono = options.color;
-  const accent = options.todayColor && options.todayColor !== mono ? options.todayColor :
-    mono === original.white ? editions.lavender : original.white;
+  const accent = options.todayColor && options.todayColor.toUpperCase() !== mono.toUpperCase() ? options.todayColor :
+    mono.toUpperCase() === original.white.toUpperCase() ? editions.lavender : original.white;
   const core = (x, y, w, h, bright = 1, color = mono, multiplier = 1) =>
     led(x, y, w, h, bright, options.roundness * Math.min(w, h), color, options.glow * multiplier);
   const text = (value, x, y, w, size = 9, align = 'left', color = original.secondary) =>

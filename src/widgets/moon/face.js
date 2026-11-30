@@ -1,8 +1,9 @@
+const { renderFace } = require('../../rendering/overrides');
 const {drawing} = require('../../rendering/drawing');
 const {glyphs} = require('../../typography/glyphs');
 const {order} = require('../../components/matrix');
 const {clock} = require('../../core/calendar-clock');
-const {original,accents} = require('./config');
+const {original: originalTokens,accents} = require('./config');
 const {phaseNames,countdown} = require('./model');
 const {diskCells,ringPoint,ringCells,rankFill} = require('../../components/radial');
 
@@ -16,6 +17,12 @@ const matrixSymbol = {'%':['11001','11010','00010','00100','01000','01011','1001
   '.':['0','0','0','0','0','1','1'],D:['1110','1001','1001','1001','1001','1001','1110']};
 
 function render(o,m,width,height,density=2) {
+  return renderFace('moon', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2) {
+  const original = o.theme?.tokens ?? originalTokens;
   const [W]=o.referenceSize;
   const small=o.family==='small', margin=small?14:18;
   const footer=m.provider==='unavailable'?'ASTRONOMY UNAVAILABLE':
@@ -28,7 +35,7 @@ function render(o,m,width,height,density=2) {
   const head=o.showHeader&&!o.pureDisplay, foot=o.showFooter&&!o.pureDisplay;
   const text=(value,x,y,w,size=8,align='left',color=original.secondary)=>d.label(value,x,y,w,size,align,color);
   const hero=(value,x,y,w,size=24,align='left',color=o.color)=>text(value,x,y,w,size,align,color);
-  const current=o.color===green?original.white:green;
+  const current=o.color.toUpperCase()===green?original.white:green;
   const title=label=>{if(head)text(label??'MOON / '+words(o.layout),margin,14,W-2*margin);};
   const fill=(x,y,w,h,color=original.inactive,alpha=1,radius=0)=>rectangle(x,y,w,h,color,alpha,radius);
   const pixel=(x,y,w,h,intensity=1,color=o.color,glow=0)=>{

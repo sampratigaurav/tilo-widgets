@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const reference = { small:[158,158],medium:[338,158],large:[338,354] };
 const defaults = { small:'date',medium:'signature',large:'command' };
@@ -25,8 +27,10 @@ function read(input) {
   if (own(layouts,param)) return {layout:param};
   try { return asObject(JSON.parse(param)); } catch { return {}; }
 }
-function configure(input, family, saved = {}) {
+function configure(input, family, saved = {}, catalog) {
   const p=read(input);
+  const theme = resolveTheme(hasTheme(p, 'theme') ? p.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const raw={...asObject(p.appearance),...asObject(p.matrix),...asObject(p.calendar),...asObject(p.events),
     ...asObject(p.schedule),...asObject(p.countdown),...asObject(p.orbit),...asObject(p.analytics),
     ...asObject(p.privacy),...asObject(p.content),...p};
@@ -48,11 +52,11 @@ function configure(input, family, saved = {}) {
   const end=int(raw.endHour,start+1,24,Math.max(start+1,20));
   const dayFormat=pick(raw.timeFormat,['24-hour','12-hour','24h','12h'],'24-hour');
   const modules=Array.isArray(raw.modules)?raw.modules.filter(key=>own(metricNames,key)):[];
-  return {
+  return {themeId:theme.id,theme,
     layout,family,referenceSize:reference[family],profile:accountId(p.profile),
     palette,preset,color:editions[palette],glow:decimal(raw.glow ?? raw.glowIntensity,0,1,presets[preset].glow),
     brightness:decimal(raw.brightness,0.2,1,presets[preset].brightness),
-    roundness:decimal(raw.roundness ?? raw.cornerRadiusRatio,0,0.5,0.15),
+    roundness:decimal(raw.roundness ?? raw.cornerRadiusRatio,0,0.5,tokens.roundness),
     timezone:typeof raw.timezone==='string'?raw.timezone.trim().slice(0,90)||'device':'device',
     locale:typeof raw.locale==='string'?raw.locale.trim().slice(0,50)||'system':'system',
     weekStart:pick(raw.weekStart,['sunday','monday'],['week-mini','weekline','rhythm','observatory'].includes(layout)?'monday':'sunday'),

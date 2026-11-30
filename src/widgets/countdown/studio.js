@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const {configure,registry,reference,original,editions,presets,traversal}=require('./config');
 const {sample}=require('./demo');
@@ -46,7 +47,7 @@ for(const [key,title] of Object.entries(flags))field(key,title,'checkbox');
 const el=key=>fields[key].el;
 function set(key,value){if(el(key).type==='checkbox')el(key).checked=!!value;else el(key).value=value??'';}
 function defaults(layout,reset){
-  const o=configure(layout);
+  const o=configure(themes.parameter({layout}));
   for(const [key,value] of Object.entries(o))if(key in fields&&key!=='weekStart')set(key,value);
   set('urgency','default');set('weekStart','system');set('timeFormat','system');
   if(reset){
@@ -58,7 +59,7 @@ function paint(canvas,o,m){
   const [w,h]=reference[o.family],scale=3;
   canvas.width=w*scale;canvas.height=h*scale;canvas.style.aspectRatio=w+' / '+h;
   canvas.setAttribute('aria-label',pretty(o.layout)+' simulated countdown');
-  paintCommands(canvas, render(o,m,w,h,scale), w, h, scale, original);
+  paintCommands(canvas, render(o,m,w,h,scale), w, h, scale, o.theme.tokens);
 }
 const previewKeys=['title','journeyDays','elapsed','icon','includePrivate'];
 function update(){
@@ -87,22 +88,23 @@ function update(){
   if(el('useCategoryPalette').checked)delete data.palette;
   const demo=sample(data.layout,{title:el('title').value,icon:el('icon').value,
     journeyDays:Number(el('journeyDays').value),elapsed:Number(el('elapsed').value)});
-  const {options,model}=widgetModel({...demo.parameter,...data},spec.family,demo.library,demo.now,'UTC');
+  const {options,model}=widgetModel({...demo.parameter,...themes.parameter(data)},spec.family,demo.library,demo.now,'UTC');
   paint(preview,options,model);
   preview.style.setProperty('--display-width',options.family==='small'?'249px':options.family==='large'?'340px':'470px');
-  output.value=JSON.stringify(data);
+  output.value=JSON.stringify(themes.parameter(data));
   const include=el('includePrivate').checked;
   document.getElementById('private-export').hidden=!include;
   privateOutput.value=include?JSON.stringify({schemaVersion:1,events:demo.library.events.filter(e=>e.id==='launch-day'),
     groups:[],instances:[],preferences:{selectedEventId:'launch-day'}},null,2):'';
   status.textContent='';
 }
-function reset(){defaults('epoch',true);update();}
+function reset(){ themes.reset();defaults('epoch',true);update();}
+const themes = themeControl(form, configure, 1);
 form.addEventListener('submit',e=>e.preventDefault());
 form.addEventListener('input',e=>{
   if(e.target===el('layout'))defaults(el('layout').value,false);
   if(e.target===el('preset')){
-    const preset=presets[el('preset').value];set('glow',preset.glow);set('brightness',preset.brightness);
+    const preset=themes.current().presets[el('preset').value];set('glow',preset.glow);set('brightness',preset.brightness);
   }
   update();
 });

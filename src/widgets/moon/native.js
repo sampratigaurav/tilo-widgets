@@ -12,13 +12,14 @@ async function run(defaultParameter) {
     widget.addText('Tilo Moon · Use Small or Medium').textColor = new Color(original.white);
   } else {
     const options = configure(args.widgetParameter || defaultParameter, family);
+    widget.backgroundColor = new Color(options.theme.tokens.background);
     const now = Date.now();
     const model = options.setupError ? unavailable(now) : readMoon(now, options);
     const [w, h] = deviceSize(Device.screenSize(), options.family);
     widget.setPadding(0, 0, 0, 0);
     widget.refreshAfterDate = options.demo ? new Date(Date.now()+60000) : refreshDate(now, model, options);
     widget.addSpacer();
-    const image = widget.addImage(imageFor(render(options, model, w, h, Device.screenScale()), w, h));
+    const image = widget.addImage(imageFor(render(options, model, w, h, Device.screenScale()), w, h, options.theme.tokens));
     image.imageSize = new Size(w, h);
     image.applyFittingContentMode();
     image.centerAlignImage();

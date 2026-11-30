@@ -36,7 +36,7 @@ const cases = {
   }],
 };
 
-function capture() {
+function capture(themeParameter = {}) {
   const result = {};
   const ids = new Set();
   for (const { category, script, studio } of originalEntries) {
@@ -46,7 +46,7 @@ function capture() {
     const render = require('../src/widgets/' + category + '/face')[renderer];
     const defaults = {};
     for (const family of Object.keys(reference)) {
-      const { layout } = configure({ timezone: 'UTC' }, family);
+      const { layout } = configure({ timezone: 'UTC', ...themeParameter }, family);
       assert.equal(specifications[layout]?.family, family, category + ' default');
       defaults[family] = layout;
     }
@@ -58,12 +58,12 @@ function capture() {
       const { id, family } = spec;
       assert.ok(id && !ids.has(category + '/' + id), 'Duplicate or missing layout ID: ' + id);
       ids.add(category + '/' + id);
-      let options = configure({ layout, timezone: 'UTC' }, family);
+      let options = configure({ layout, timezone: 'UTC', ...themeParameter }, family);
       let model = makeModel(options, spec);
       if (category === 'countdown') {
         const d = require('../src/widgets/countdown/demo').sample(layout);
         ({ options, model } = require('../src/widgets/countdown/select')
-          .widgetModel({ ...d.parameter, layout }, family, d.library, d.now, 'UTC'));
+          .widgetModel({ ...d.parameter, layout, ...themeParameter }, family, d.library, d.now, 'UTC'));
       }
       const commands = render(options, model, ...reference[family], 3);
       assert.ok(commands.length > 0, id);
@@ -80,4 +80,8 @@ function capture() {
 
 test('Original preserves all layout identities, defaults, and reference drawing commands', () => {
   assert.deepEqual(capture(), JSON.parse(readFileSync(fixturePath, 'utf8')));
+});
+
+test('Explicit Original preserves the same 159 layouts and reference commands', () => {
+  assert.deepEqual(capture({theme:'original'}), JSON.parse(readFileSync(fixturePath, 'utf8')));
 });

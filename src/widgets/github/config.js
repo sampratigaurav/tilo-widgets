@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 
 const layouts = {
@@ -38,7 +40,7 @@ const login = text => typeof text === 'string' && /^[a-z\d](?:[a-z\d-]{0,38})$/i
 const repository = text => typeof text === 'string' && /^[a-z\d][a-z\d-]{0,38}\/[a-z\d_.-]{1,100}$/i.test(text) &&
   !['.', '..'].includes(text.split('/')[1]) ? text : '';
 
-function configure(input, family) {
+function configure(input, family, catalog) {
   let raw = input;
   if (typeof raw === 'string') {
     const text = raw.trim();
@@ -46,6 +48,8 @@ function configure(input, family) {
     else { try { raw = JSON.parse(text); } catch { raw = {}; } }
   }
   raw = object(raw);
+  const theme = resolveTheme(hasTheme(raw, 'theme') ? raw.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const account = object(raw.account);
   const appearance = object(raw.appearance);
   const cal = object(raw.calendar);
@@ -71,7 +75,7 @@ function configure(input, family) {
   const candidates = Array.isArray(raw.modules) ? raw.modules.filter(key => own(metrics,key)) : [];
   const modules = Array.from(new Set([...candidates, ...defaultModules])).slice(0,4);
   const thresholds = opt.fixedThresholds;
-  return {
+  return {themeId:theme.id,theme,
     layout, family, palette, preset, color: editions[palette], referenceSize: reference[family],
     accountId: login(raw.accountId ?? account.id) || 'default',
     username: login(raw.username ?? account.username), demo: raw.demo === true,
@@ -90,7 +94,7 @@ function configure(input, family) {
       thresholds.every((p,i) => Number.isSafeInteger(p) && (i === 0 || p > thresholds[i-1])) ? thresholds : [1,4,7,10],
     glow: clamp(opt.glow ?? opt.glowIntensity, presets[preset].glow, 0, 1),
     brightness: clamp(opt.brightness, presets[preset].brightness, 0.2, 1),
-    roundness: clamp(opt.roundness ?? opt.cornerRadiusRatio, 0.15, 0, 0.5),
+    roundness: clamp(opt.roundness ?? opt.cornerRadiusRatio, tokens.roundness, 0, 0.5),
     minimumDigits: pick(opt.minimumDigits, [1,2], 2),
     pureDisplay: !!spec.pure && show('pureDisplay', false),
     showHeader: show('showHeader'), showFooter: show('showFooter'), showUsername: show('showUsername'),

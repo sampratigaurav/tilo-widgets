@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const { reference } = require('../../rendering/frames');
 
@@ -25,7 +27,7 @@ const defaultLocation = { name: 'Bengaluru', latitude: 12.97, longitude: 77.59 }
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 
-function configure(input, widgetFamily) {
+function configure(input, widgetFamily, catalog) {
   let raw = input;
   if (typeof input === 'string') {
     const text = input.trim();
@@ -35,6 +37,8 @@ function configure(input, widgetFamily) {
     }
   }
   const value = record(raw);
+  const theme = resolveTheme(hasTheme(value, 'theme') ? value.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const family = own(defaultLayouts, widgetFamily) ? widgetFamily :
     (own(layouts, value.layout) ? layouts[value.layout].family : 'medium');
   const layout = own(layouts, value.layout) && layouts[value.layout].family === family
@@ -51,14 +55,14 @@ function configure(input, widgetFamily) {
   const text = (v, max = 80) => typeof v === 'string' ? v.trim().slice(0, max) : '';
   const pickedMetrics = Array.isArray(value.metrics) ? Array.from(new Set(value.metrics.filter(key =>
     typeof key === 'string' && own(metrics, key)))).slice(0, 4) : [];
-  return {
+  return {themeId:theme.id,theme,
     layout, family, preset, edition,
     color: typeof value.color === 'string' && /^#[0-9a-f]{6}$/i.test(value.color) ? value.color : editions[edition],
     colorMode: pick(value.colorMode, ['monochrome', 'custom', 'adaptive', 'instrument'],
       own(editions, value.edition) && edition !== 'white' ? 'custom' : local.colorMode || 'monochrome'),
     glow: number(value.glow, presets[preset].glow, 0, 1),
     brightness: number(value.brightness, presets[preset].brightness, 0.2, 1),
-    roundness: number(value.roundness, original.roundness, 0, 0.5),
+    roundness: number(value.roundness, tokens.roundness, 0, 0.5),
     automaticNightMode: flag('automaticNightMode', false),
     useDayNightVariants: flag('useDayNightVariants', true),
     showInactivePixels: flag('showInactivePixels', true),

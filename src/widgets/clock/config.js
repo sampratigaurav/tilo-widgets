@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const { reference } = require('../../rendering/frames');
 
@@ -27,8 +29,10 @@ function readParameter(value) {
   }
 }
 
-function configure(input, widgetFamily) {
+function configure(input, widgetFamily, catalog) {
   const value = readParameter(input);
+  const theme = resolveTheme(hasTheme(value, 'theme') ? value.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const family = owns(defaultLayout, widgetFamily) ? widgetFamily :
     (owns(layouts, value.layout) ? layouts[value.layout].family : 'medium');
   const layout = owns(layouts, value.layout) && layouts[value.layout].family === family
@@ -41,7 +45,7 @@ function configure(input, widgetFamily) {
   const flag = (key, fallback) => typeof value[key] === 'boolean' ? value[key] : fallback;
   const zone = (key, fallback) => typeof value[key] === 'string' && value[key].trim()
     ? value[key].trim() : fallback;
-  return {
+  return {themeId:theme.id,theme,
     layout, family, preset,
     edition: owns(editions, value.edition) ? value.edition : 'white',
     color: typeof value.color === 'string' && /^#[\da-f]{6}$/i.test(value.color)
@@ -66,7 +70,7 @@ function configure(input, widgetFamily) {
     glow: number('glow', !owns(presets, value.preset) && defaults.glow !== undefined
       ? defaults.glow : illumination.glow, 0, 1),
     brightness: number('brightness', illumination.brightness, 0.2, 1),
-    roundness: number('roundness', original.roundness, 0, 0.5),
+    roundness: number('roundness', tokens.roundness, 0, 0.5),
     secondaryBrightness: number('secondaryBrightness', 0.77, 0.4, 1),
   };
 }

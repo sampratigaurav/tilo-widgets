@@ -119,14 +119,14 @@ function nativeSize(screen,family) {
   return [w,family === 'large' ? w + Math.round(h*0.105) : h];
 }
 
-function installImage(widget,items,w,h) {
-  const image = widget.addImage(imageFor(items,w,h));
+function installImage(widget,items,w,h,tokens) {
+  const image = widget.addImage(imageFor(items,w,h,tokens));
   image.imageSize = new Size(w,h);
   image.applyFittingContentMode();
   image.centerAlignImage();
 }
 
-function installHub(widget,items,w,h,density,rows) {
+function installHub(widget,items,w,h,density,rows,tokens = original) {
   const scale = Math.min(w/338,h/354);
   const top = (h-354*scale)/2;
   const snap = v => Math.round(v*density)/density;
@@ -148,7 +148,8 @@ function installHub(widget,items,w,h,density,rows) {
     const stack = widget.addStack();
     stack.size = new Size(w,height);
     if (links[i]) stack.url = links[i];
-    installImage(stack,slice,w,height);
+    stack.backgroundColor = new Color(tokens.background);
+    installImage(stack,slice,w,height,tokens);
   }
 }
 
@@ -160,6 +161,7 @@ async function run(defaultParameter) {
     widget.addText('Tilo GitHub · Medium or Large').textColor = new Color(original.white);
   } else {
     const o = configure(args.widgetParameter || defaultParameter,family);
+    widget.backgroundColor = new Color(o.theme.tokens.background);
     const io = scriptableIO();
     if (config.runsInApp) {
       const mode = await setup(io,o);
@@ -174,10 +176,10 @@ async function run(defaultParameter) {
     const items = composition(o,model,w,h,density);
     widget.setPadding(0,0,0,0);
     widget.refreshAfterDate = new Date(Math.max(Date.now()+1800000,model.retryAt));
-    if (o.layout === 'repository-hub') installHub(widget,items,w,h,density,o.demo ? model.repos.map(() => ({})) : model.repos);
+    if (o.layout === 'repository-hub') installHub(widget,items,w,h,density,o.demo ? model.repos.map(() => ({})) : model.repos,o.theme.tokens);
     else {
       widget.addSpacer();
-      installImage(widget,items,w,h);
+      installImage(widget,items,w,h,o.theme.tokens);
       widget.addSpacer();
       const link = o.layout === 'repository' ? repoURL(model.repos[0]?.value?.fullName) : profileURL(o.username || model.profile?.username);
       if (link && !o.demo) widget.url = link;

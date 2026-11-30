@@ -1,8 +1,15 @@
+const { renderFace } = require('../../rendering/overrides');
 const { yearDrawing, weekCells } = require('./components');
 const { percentage } = require('../../core/year-calendar');
-const { original } = require('./config');
+const { original: originalTokens } = require('./config');
 
 function renderYear(o, m, width, height, density = 2) {
+  return renderFace('year', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o, m, width, height, density = 2) {
+  const original = o.theme?.tokens ?? originalTokens;
   const d = yearDrawing(o, m, width, height, density);
   const { text, light, rule, rectangle, grid, day, rings, numerals, segment, hourglass, accent, mono, physicalPixel } = d;
   const pure = o.pureDisplay && ['epoch', 'epoch-mini', 'almanac', 'chronicle', 'chapters', 'sand'].includes(o.layout);

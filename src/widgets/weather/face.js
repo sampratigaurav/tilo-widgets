@@ -1,7 +1,8 @@
+const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
 const { glyphs } = require('../../typography/glyphs');
 const { icons } = require('./icons');
-const { original, editions, metrics } = require('./config');
+const { original: originalTokens, editions: originalEditions, metrics } = require('./config');
 const { conditionLabels } = require('./model');
 
 const weatherGlyphs = {
@@ -11,12 +12,7 @@ const weatherGlyphs = {
   '°': ['111', '101', '111'],
   '%': ['11001', '11010', '00100', '01000', '10110', '00110', '00000'],
 };
-const iconColors = {
-  sun: editions.amber, cloud: original.dim, rain: editions['ice-blue'], moon: editions.lavender,
-  partly: original.white, storm: editions.lavender, snow: original.white, fog: original.dim,
-  wind: editions['ice-blue'], heavy: editions['ice-blue'], drizzle: editions['ice-blue'],
-  unknown: original.secondary, 'partly-night': editions.lavender,
-};
+
 const valid = Number.isFinite;
 
 function gaugeLevels(probability, count) {
@@ -25,11 +21,25 @@ function gaugeLevels(probability, count) {
 }
 
 function renderWeather(options, m, width, height, density = 2) {
+  return renderFace('weather', options, m, width, height, density,
+    () => renderDefault(options, m, width, height, density));
+}
+
+function renderDefault(options, m, width, height, density = 2) {
+  const original = options.theme?.tokens ?? originalTokens;
+  const editions = options.theme?.editions ?? originalEditions;
+  const iconColors = {
+    sun: editions.amber, cloud: original.dim, rain: editions['ice-blue'], moon: editions.lavender,
+    partly: original.white, storm: editions.lavender, snow: original.white, fog: original.dim,
+    wind: editions['ice-blue'], heavy: editions['ice-blue'], drizzle: editions['ice-blue'],
+    unknown: original.secondary, 'partly-night': editions.lavender,
+  };
   const base = options.colorMode === 'custom' ? options.color : original.white;
   const accents = ['instrument', 'adaptive'].includes(options.colorMode);
   const rain = accents ? editions['ice-blue'] : base;
   const solar = accents ? editions.amber : base;
-  const settings = m.themeNight ? { ...options, glow: 0.15, brightness: Math.min(options.brightness, 0.45) } : options;
+  const night = options.theme?.presets.night ?? { glow: 0.15, brightness: 0.45 };
+  const settings = m.themeNight ? { ...options, glow: night.glow, brightness: Math.min(options.brightness, night.brightness) } : options;
   const hasStatus = m.status.length > 0;
   // Reserve a footer for mandatory messages before drawing the face.
   const canvasHeight = hasStatus ? height * (141 / 158) : height;

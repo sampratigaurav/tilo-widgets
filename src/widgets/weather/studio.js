@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const { configure, layouts, editions, presets, metrics, reference, original } = require('./config');
 const { icons } = require('./icons');
@@ -80,7 +81,7 @@ function set(key, x) {
 }
 
 function defaults(layout, resetAll = false) {
-  const options = configure(layout);
+  const options = configure(themes.parameter({layout}));
   for (const [key, val] of Object.entries(options)) {
     if (!(key in fields)) continue;
     if (['glow', 'brightness', 'roundness'].includes(key)) set(key, val * 100);
@@ -106,7 +107,7 @@ function paint(canvas, options, data, now) {
   canvas.height = h * density;
   canvas.style.aspectRatio = w + ' / ' + h;
   canvas.setAttribute('aria-label', pretty(options.layout) + ' illustrative weather preview');
-  paintCommands(canvas, renderWeather(options, displayModel(data, options, now), w, h, density), w, h, density, original);
+  paintCommands(canvas, renderWeather(options, displayModel(data, options, now), w, h, density), w, h, density, options.theme.tokens);
 }
 
 function update() {
@@ -124,7 +125,7 @@ function update() {
       ranges[key] ? Number(input.value) / 100 : key === 'thermalHours' ? Number(input.value) : input.value;
   }
   if (cfg.colorMode !== 'custom' || !cfg.color) delete cfg.color;
-  const options = configure(cfg);
+  const options = configure(themes.parameter(cfg));
   const layout = options.layout;
   const solar = ['solstice', 'horizon'].includes(layout);
   const obs = layout === 'observatory';
@@ -154,16 +155,17 @@ function update() {
     rain: Number(value('rain')), daylight: solar ? Number(value('daylight')) : null });
   preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
   paint(preview, options, model, now);
-  output.value = JSON.stringify(cfg);
+  output.value = JSON.stringify(themes.parameter(cfg));
   status.textContent = '';
 }
 
-function reset() { defaults('atmos', true); update(); }
+function reset() { themes.reset(); defaults('atmos', true); update(); }
+const themes = themeControl(form, configure);
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target === entry('layout')) defaults(value('layout'));
   if (event.target === entry('preset')) {
-    const preset = presets[value('preset')];
+    const preset = themes.current().presets[value('preset')];
     set('glow', preset.glow * 100);
     set('brightness', preset.brightness * 100);
   }

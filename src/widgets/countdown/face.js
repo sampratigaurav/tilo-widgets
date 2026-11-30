@@ -1,10 +1,11 @@
+const { renderFace } = require('../../rendering/overrides');
 const {drawing}=require('../../rendering/drawing');
 const {glyphs}=require('../../typography/glyphs');
 const {order,sand}=require('../../components/matrix');
 const {ringCells,ringPoint,rankFill}=require('../../components/radial');
 const {formatDuration,visualDuration,urgency,calendarCells,categories}=require('./model');
 const {DAY,pad}=require('./time');
-const {original,editions}=require('./config');
+const {original: originalTokens,editions: originalEditions}=require('./config');
 const icons=require('./icons');
 const ice='#BEDCFF', amber='#FFB45E', green='#74FF98', lavender='#C7B5FF', red='#FF7373';
 const panel='#101010';
@@ -12,11 +13,18 @@ const upper=value=>String(value??'').toUpperCase();
 const SPACING={small:14,medium:18,large:20};
 
 function render(o,m,width,height,density=2){
+  return renderFace('countdown', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2){
+  const original = o.theme?.tokens ?? originalTokens;
+  const editions = o.theme?.editions ?? originalEditions;
   const [W,H]=o.referenceSize, inset=SPACING[o.family], face=drawing(o,width,height,density);
   const backdrop=drawing(o,width,height,density);
   const e=m.primary,j=e?.journey,spec=o.spec;
   const head=o.showHeader&&!o.pureDisplay,foot=o.showFooter&&!o.pureDisplay;
-  const current=o.color===green?original.white:green;
+  const current=o.color.toUpperCase()===green?original.white:green;
   const text=(value,x,y,w,font=8,align='left',color=original.secondary)=>face.label(upper(value),x,y,w,font,align,color);
   const hero=(value,x,y,w,font=26,align='left',color=o.color)=>text(value,x,y,w,font,align,color);
   const rect=(x,y,w,h,color=panel,radius=0)=>face.rectangle(x,y,w,h,color,1,radius);

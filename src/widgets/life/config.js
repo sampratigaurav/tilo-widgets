@@ -1,3 +1,4 @@
+const { themeInput, resolveTheme } = require('../../themes/resolver');
 const { original, editions, presets } = require('../../themes/original');
 const {traversal}=require('../../components/matrix');
 const registry=require('./registry');
@@ -15,8 +16,10 @@ function parse(value){
     return data&&typeof data==='object'&&!Array.isArray(data)?data:{setupError:true};
   }catch{return {setupError:true};}
 }
-function configure(parameter,family,profile){
+function configure(parameter,family,profile, catalog){
   const p=parse(parameter);
+  const theme = resolveTheme(themeInput(p).value, catalog);
+  const { editions, presets, tokens } = theme;
   const requested=typeof p.layout==='string'?p.layout:p.layout?.selected;
   family=owns(defaultLayout,family)?family:owns(registry,requested)?registry[requested].family:'medium';
   const layout=owns(registry,requested)&&registry[requested].family===family?requested:defaultLayout[family];
@@ -28,10 +31,10 @@ function configure(parameter,family,profile){
   const palette=pick(a.palette,Object.keys(editions),'white');
   const preset=pick(a.preset,Object.keys(presets),'soft-glow');
   const philosophy=pick(a.philosophy,['presence','perspective','reflection'],profile?.visualization.philosophy??'presence');
-  return {layout,family,spec,referenceSize:reference[family],palette,preset,color:editions[palette],philosophy,
+  return {themeId:theme.id,theme,layout,family,spec,referenceSize:reference[family],palette,preset,color:editions[palette],philosophy,
     setupError:p.setupError===true,demo:p.demo===true,
     glow:num(a.glow??a.glowIntensity,0,1,presets[preset].glow),brightness:num(a.brightness,.2,1,presets[preset].brightness),
-    roundness:num(a.roundness??a.cornerRadiusRatio,0,.5,.15),
+    roundness:num(a.roundness??a.cornerRadiusRatio,0,.5,tokens.roundness),
     showFutureIntervals:flag('showFutureIntervals'),showInactivePixels:flag('showFutureIntervals'),showCurrentInterval:flag('showCurrentInterval'),
     showAge:flag('showAge'),showChapter:flag('showChapter'),showHorizonPercentage:flag('showHorizonPercentage',false),
     showBirthDate:flag('showBirthDate',false),showMilestones:flag('showMilestones'),showBirthEntry:flag('showBirthEntry',false),
@@ -43,13 +46,16 @@ function configure(parameter,family,profile){
     densityMode:pick(a.densityMode,['auto','grouped'],'auto'),
     pureDisplay:spec.pureDisplay&&flag('pureDisplay',false)};
 }
-function publicParameter(input,layout){
+function publicParameter(input,layout,catalog){
   const p=parse(input);
   const raw={...p.appearance,...p.content,...p.matrix,...p};
-  const o=configure({...raw,layout:layout??raw.layout});
+  const inputTheme=themeInput(p);
+  const o=configure({...raw,layout:layout??raw.layout,theme:inputTheme.value},undefined,undefined,catalog);
   const keys=['layout','palette','preset','glow','brightness','roundness','philosophy','showFutureIntervals','showCurrentInterval',
     'showAge','showChapter','showHorizonPercentage','showBirthDate','showBirthEntry','showMilestones','showPersonalMessage',
     'showHeader','showFooter','showBranding','fractionalFill','fillDirection','calendarOrder','densityMode','pureDisplay'];
-  return Object.fromEntries(keys.map(key=>[key,o[key]]));
+  const result=Object.fromEntries(keys.map(key=>[key,o[key]]));
+  if(inputTheme.present || o.themeId!=='original')result.theme=o.themeId;
+  return result;
 }
 module.exports={parse,configure,publicParameter,registry,reference,original,editions,presets,traversal,present,memory,future};

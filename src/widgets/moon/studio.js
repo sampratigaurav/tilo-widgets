@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const {configure,layouts,reference,original,editions,presets,resolutions,targets,moduleTypes,traversal} = require('./config');
 const {meanModel,meanLight,demoTime,curveSamples,LUNATION} = require('./model');
@@ -56,7 +57,7 @@ for(const [key,title] of Object.entries(checks))field(key,title,'checkbox');
 const el=key=>fields[key].el;
 function set(key,value){if(el(key).type==='checkbox')el(key).checked=value;else el(key).value=value??'';}
 function defaults(layout,reset){
-  const o=configure(layout);
+  const o=configure(themes.parameter({layout}));
   for(const [key,value] of Object.entries(o))if(key in fields)set(key,value);
   modules.forEach((key,i)=>set(key,o.modules[i]));
   if(reset)set('age',10.2);
@@ -65,7 +66,7 @@ function paint(canvas,o,m){
   const [w,h]=reference[o.family],scale=3;
   canvas.width=w*scale;canvas.height=h*scale;canvas.style.aspectRatio=w+' / '+h;
   canvas.setAttribute('aria-label',pretty(o.layout)+' simulated lunar preview');
-  paintCommands(canvas, render(o,m,w,h,scale), w, h, scale, original);
+  paintCommands(canvas, render(o,m,w,h,scale), w, h, scale, o.theme.tokens);
 }
 function simulation(o,age,gallery){
   const m=meanModel(demoTime(age),!gallery);
@@ -81,7 +82,7 @@ function update(){
     raw[key]=el.type==='checkbox'?el.checked:key in sliders||numeric.includes(key)?Number(el.value):el.value.trim();
   }
   if(raw.layout==='observatory')raw.modules=modules.map(key=>el(key).value);
-  const o=configure(raw), spec=layouts[o.layout];
+  const o=configure(themes.parameter(raw)), spec=layouts[o.layout];
   const is=(...keys)=>keys.includes(o.layout);
   const ring=is('luna','luna-mini','orbital','orbit-mini','eclipse','halo');
   const event=is('selene','full-moon','observatory'), phases=is('phases','phase-mini');
@@ -106,14 +107,15 @@ function update(){
   preview.style.setProperty('--display-width',o.family==='small'?'249px':'470px');
   for(const [key,on] of Object.entries(show))if(!on)delete raw[key];
   if(spec.disk)raw.resolution=o.resolution;
-  output.value=JSON.stringify(raw);
+  output.value=JSON.stringify(themes.parameter(raw));
   status.textContent='';
 }
-function reset(){defaults('luna',true);update();}
+function reset(){ themes.reset();defaults('luna',true);update();}
+const themes = themeControl(form, configure, 1);
 form.addEventListener('submit',event=>event.preventDefault());
 form.addEventListener('input',event=>{
   if(event.target===el('layout'))defaults(el('layout').value,false);
-  if(event.target===el('preset')){const p=presets[el('preset').value];set('glow',p.glow);set('brightness',p.brightness);}
+  if(event.target===el('preset')){const p=themes.current().presets[el('preset').value];set('glow',p.glow);set('brightness',p.brightness);}
   update();
 });
 document.getElementById('reset').addEventListener('click',reset);

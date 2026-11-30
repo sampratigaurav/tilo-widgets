@@ -15,3 +15,9 @@ const presets = {
   night: { glow: 0.15, brightness: 0.45 },
 };
 module.exports = { original, editions, presets };
+
+// Keep legacy exports available as compatibility defaults for callers without resolved options.
+module.exports.definition = {
+  schemaVersion: 1, id: 'original', label: 'Original',
+  tokens: original, editions, presets, typography: { labelFont: 'mono' },
+};

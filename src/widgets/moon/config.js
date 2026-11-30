@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const { reference } = require('../../rendering/frames');
 const {traversal} = require('../../components/matrix');
@@ -20,7 +22,7 @@ const layouts = Object.fromEntries(Object.entries(families).flatMap(([family,key
 }])));
 
 const has = (o,k) => Object.prototype.hasOwnProperty.call(o,k);
-function configure(input, family) {
+function configure(input, family, catalog) {
   let p = input;
   let setupError = false;
   if (typeof p === 'string' && p.trim()) {
@@ -31,6 +33,8 @@ function configure(input, family) {
     } catch { p = {}; setupError = true; }
   }
   if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
+  const theme = resolveTheme(hasTheme(p, 'theme') ? p.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const key = typeof p.layout === 'string' ? p.layout : p.layout?.selected;
   family = has(families,family) ? family : has(layouts,key) ? layouts[key].family : 'medium';
   const layout = has(layouts,key) && layouts[key].family === family ? key : families[family][0];
@@ -46,10 +50,10 @@ function configure(input, family) {
   const experimental = a.enableExperimentalResolutions === true;
   const moduleSelection = a.modules ?? p.observatory?.modules;
   const ringDefault = layout === 'halo' ? 'decorative' : ['eclipse','orbital','orbit-mini'].includes(layout) ? 'cycle' : 'hidden';
-  return {
+  return {themeId:theme.id,theme,
     family,layout,setupError,palette,preset,referenceSize:reference[family],color:editions[palette],
     brightness:num(a.brightness,0.2,1,presets[preset].brightness),glow:num(a.glow??a.glowIntensity,0,1,presets[preset].glow),
-    roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,0.15),
+    roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,tokens.roundness),
     provider:pick(a.provider,['ephemeris','mean-cycle'],'ephemeris'),allowFallback:flag(a.allowFallback),
     resolution:spec.disk ? pick(a.resolution,experimental ? resolutions : resolutions.slice(0,-1),spec.disk) : null,
     enableExperimentalResolutions:experimental,orientation,rotation:orientation==='custom'?num(a.rotation,0,360,0):orientation==='southern-style'?180:0,

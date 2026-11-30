@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const {configure,publicParameter,registry,reference,original,editions,presets,traversal}=require('./config');
 const {sample}=require('./demo');
@@ -43,7 +44,7 @@ for(const [key,title] of Object.entries(checks))field(key,title,'checkbox');
 const el=key=>fields[key].el;
 function set(key,value){if(el(key).type==='checkbox')el(key).checked=!!value;else el(key).value=value??'';}
 function defaults(layout,reset){
-  const o=configure(layout);
+  const o=configure(themes.parameter({layout}));
   for(const [key,value] of Object.entries(o))if(key in fields)set(key,value);
   if(reset){
     set('age',24);set('horizon','90');set('customHorizon',90);set('weekMode','birthday-year');
@@ -54,7 +55,7 @@ function paint(canvas,o,m){
   const [w,h]=reference[o.family],density=3;
   canvas.width=w*density;canvas.height=h*density;canvas.style.aspectRatio=w+' / '+h;
   canvas.setAttribute('aria-label',pretty(o.layout)+' simulated Life preview');
-  paintCommands(canvas, render(o,m,w,h,density), w, h, density, original);
+  paintCommands(canvas, render(o,m,w,h,density), w, h, density, o.theme.tokens);
 }
 const simulationKeys=['age','horizon','customHorizon','message','century','weekMode'];
 function update(){
@@ -84,17 +85,18 @@ function update(){
   const fixture=sample({age:Number(el('age').value),horizon,message:el('message').value,showMessage:data.showPersonalMessage});
   fixture.profile.visualization.centuryConfirmed=el('century').checked;
   fixture.profile.visualization.weekMode=el('weekMode').value;
-  const options=configure(data,null,fixture.profile);
+  const options=configure(themes.parameter(data),null,fixture.profile);
   paint(preview,options,normalize(fixture.profile,fixture.now));
   preview.style.setProperty('--display-width',options.family==='small'?'245px':options.family==='large'?'340px':'470px');
-  output.value=JSON.stringify(publicParameter(data));status.textContent='';
+  output.value=JSON.stringify(publicParameter(themes.parameter(data)));status.textContent='';
 }
-function reset(){defaults('existence',true);update();}
+function reset(){ themes.reset();defaults('existence',true);update();}
+const themes = themeControl(form, configure, 1);
 form.addEventListener('submit',event=>event.preventDefault());
 form.addEventListener('input',event=>{
   if(event.target===el('layout'))defaults(el('layout').value,false);
   if(event.target===el('preset')){
-    const p=presets[el('preset').value];set('glow',p.glow);set('brightness',p.brightness);
+    const p=themes.current().presets[el('preset').value];set('glow',p.glow);set('brightness',p.brightness);
   }
   update();
 });
