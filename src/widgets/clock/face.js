@@ -1,9 +1,10 @@
+const { renderFace } = require('../../rendering/overrides');
 const { glyphs } = require('../../typography/glyphs');
-const { original } = require('./config');
+const { original: originalTokens } = require('./config');
 const { drawing } = require('../../rendering/drawing');
 
-function matrixWidth(text) {
-  const pitch = 1 + original.gap;
+function matrixWidth(text, tokens = originalTokens) {
+  const pitch = 1 + tokens.gap;
   return Array.from(text).reduce((width, char, index) => {
     const gap = index === 0 ? 0 : char === ':' || text[index - 1] === ':' ? 1.12 : 1.48;
     return width + gap + (char === ':' ? 1 : 4 * pitch + 1);
@@ -11,12 +12,18 @@ function matrixWidth(text) {
 }
 
 function drawFace(options, model, width, height, density = 2) {
+  return renderFace('clock', options, model, width, height, density,
+    () => renderDefault(options, model, width, height, density));
+}
+
+function renderDefault(options, model, width, height, density = 2) {
+  const original = options.theme?.tokens ?? originalTokens;
   const { led, label, rule, commands, physicalPixel, refWidth } = drawing(options, width, height, density);
 
   function matrix(text, x, y, w, h, preferred, brightness = 1, align = 'center') {
     if (!text) return;
     const pitchRatio = 1 + original.gap;
-    const units = matrixWidth(text);
+    const units = matrixWidth(text, original);
     const size = Math.min(preferred, w / units, h / (6 * pitchRatio + 1));
     const pitch = pitchRatio * size;
     let left = x + (align === 'center' ? (w - units * size) / 2 : 0);
@@ -52,8 +59,8 @@ function drawFace(options, model, width, height, density = 2) {
 
   function ring(cx, cy, radius, size) {
     if (!options.showRing) return;
-    ringLevels(t.minute, options.orbitMode).forEach((brightness, index) => {
-      const angle = -Math.PI / 2 + index * Math.PI / 30;
+    ringLevels(t.minute, options.orbitMode, original.segments).forEach((brightness, index) => {
+      const angle = -Math.PI / 2 + index * Math.PI / (original.segments / 2);
       led(cx + Math.cos(angle) * radius - size / 2, cy + Math.sin(angle) * radius - size / 2,
         size, size, brightness);
     });
@@ -61,8 +68,8 @@ function drawFace(options, model, width, height, density = 2) {
 
   const renderLayout = {
     signature() {
-      const start = (338 - matrixWidth(time(t)) * Math.min(hasFooter ? 9.27 : 9.68,
-        302 / matrixWidth(time(t)))) / 2;
+      const start = (338 - matrixWidth(time(t), original) * Math.min(hasFooter ? 9.27 : 9.68,
+        302 / matrixWidth(time(t), original))) / 2;
       matrix(t.period, start, 20, 50, 20, 2.26, 1, 'left');
       matrix(time(t), 18, t.period ? 44 : 24, 302, hasFooter ? 78 : (t.period ? 90 : 110), hasFooter ? 9.27 : 9.68);
       if (hasFooter) {
@@ -88,10 +95,12 @@ function drawFace(options, model, width, height, density = 2) {
       label(t.period, 280, 13, 37, 8, 'right');
       matrix(time(t), 18, 30, 302, 80, 8.47);
       const left = 20.5;
-      const step = (297 - 3.6) / 59;
+      const markWidth = Math.min(3.6, 216 / original.segments);
+      const step = (297 - markWidth) / (original.segments - 1);
+      const elapsed = Math.floor(t.minute * original.segments / 60);
       for (let index = 0; index < original.segments; index++) {
-        const h = index % 5 === 0 ? 13 : 8;
-        led(left + index * step, 130 - h, 3.6, h, index < t.minute ? 1 : 0, 0);
+        const h = index % Math.max(1, Math.round(original.segments / 12)) === 0 ? 13 : 8;
+        led(left + index * step, 130 - h, markWidth, h, index < elapsed ? 1 : 0, 0);
       }
       for (const mark of [0, 15, 30, 45, 60]) {
         const x = left + 297 * mark / 60;
@@ -160,11 +169,12 @@ function drawFace(options, model, width, height, density = 2) {
   return commands();
 }
 
-function ringLevels(minute, mode) {
-  return Array.from({ length: original.segments }, (_, index) => {
-    if (mode === 'position') return index === minute ? 1 : 0;
-    if (mode === 'trail') return Math.max(0, 1 - ((minute - index + 60) % 60) / 12);
-    return index < minute ? 1 : 0;
+function ringLevels(minute, mode, segments = originalTokens.segments) {
+  const position = Math.floor(minute * segments / 60);
+  return Array.from({ length: segments }, (_, index) => {
+    if (mode === 'position') return index === position ? 1 : 0;
+    if (mode === 'trail') return Math.max(0, 1 - ((position - index + segments) % segments) / (segments / 5));
+    return index < position ? 1 : 0;
   });
 }
 

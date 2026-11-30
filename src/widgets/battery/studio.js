@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const { configure, layouts, patterns, editions, presets, reference, original } = require('./config');
 const { batteryReading, batteryModel } = require('./model');
@@ -57,11 +58,11 @@ function set(key, val) {
   else input.value = val;
 }
 function applyDefaults(layout, reset) {
-  const cfg = configure(layout);
+  const cfg = configure(themes.parameter({layout}));
   entry('critical').max = 19;
   entry('low').min = 2;
   for (const [key, val] of Object.entries(cfg)) if (key in fields) {
-    set(key, ranges[key] ? Math.round(val * 100) : val);
+    set(key, ranges[key] ? val * 100 : val);
   }
   set('critical', cfg.thresholds.critical);
   set('low', cfg.thresholds.low);
@@ -76,7 +77,7 @@ function paint(canvas, options, model) {
   canvas.height = h * density;
   canvas.style.aspectRatio = w + ' / ' + h;
   canvas.setAttribute('aria-label', pretty(options.layout) + ' battery preview');
-  paintCommands(canvas, renderBattery(options, model, w, h, density), w, h, density, original);
+  paintCommands(canvas, renderBattery(options, model, w, h, density), w, h, density, options.theme.tokens);
 }
 
 
@@ -91,7 +92,7 @@ function update() {
     cfg[key] = input.type === 'checkbox' ? input.checked : ranges[key] ? Number(input.value) / 100 : input.value;
   }
   if (cfg.colorMode !== 'custom') delete cfg.color;
-  const options = configure(cfg);
+  const options = configure(themes.parameter(cfg));
   entry('critical').max = options.thresholds.low - 1;
   entry('low').min = options.thresholds.critical + 1;
   const is = (...names) => names.includes(options.layout);
@@ -113,15 +114,16 @@ function update() {
   const data = batteryReading(state === 'unavailable' ? null : Number(value('level')) / 100, state, 'IPHONE', sampleTime);
   preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
   paint(preview, options, batteryModel(data, options));
-  output.value = JSON.stringify(cfg);
+  output.value = JSON.stringify(themes.parameter(cfg));
   status.textContent = '';
 }
-function reset() { applyDefaults('power', true); update(); }
+function reset() { themes.reset(); applyDefaults('power', true); update(); }
+const themes = themeControl(form, configure);
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target === entry('layout')) applyDefaults(value('layout'), false);
   if (event.target === entry('preset')) {
-    const preset = presets[value('preset')];
+    const preset = themes.current().presets[value('preset')];
     set('glow', preset.glow * 100);
     set('brightness', preset.brightness * 100);
   }

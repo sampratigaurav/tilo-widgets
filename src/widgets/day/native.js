@@ -11,6 +11,7 @@ async function run(defaultParameter) {
     widget.addText('Tilo Day · Small or Medium').textColor = new Color(original.white);
   } else {
     const options = configure(args.widgetParameter || defaultParameter, family);
+    widget.backgroundColor = new Color(options.theme.tokens.background);
     const now = options.demo ? Date.parse('2026-11-29T12:30:00Z') : Date.now();
     if (options.demo) options.timezone = 'Asia/Kolkata';
     const model = dayModel(now, options);
@@ -18,7 +19,7 @@ async function run(defaultParameter) {
     widget.setPadding(0, 0, 0, 0);
     widget.refreshAfterDate = options.demo ? new Date(Date.now()+60000) : model.refresh;
     widget.addSpacer();
-    const image = widget.addImage(imageFor(render(options, model, w, h, Device.screenScale()), w, h));
+    const image = widget.addImage(imageFor(render(options, model, w, h, Device.screenScale()), w, h, options.theme.tokens));
     image.imageSize = new Size(w, h);
     image.applyFittingContentMode();
     image.centerAlignImage();

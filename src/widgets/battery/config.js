@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const { reference } = require('../../rendering/frames');
 
@@ -20,7 +22,7 @@ const own = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 const patterns = ['horizontal', 'vertical', 'reverse', 'serpentine'];
 
-function configure(input, widgetFamily) {
+function configure(input, widgetFamily, catalog) {
   let raw = input;
   if (typeof input === 'string') {
     const text = input.trim();
@@ -30,6 +32,8 @@ function configure(input, widgetFamily) {
     }
   }
   raw = record(raw);
+  const theme = resolveTheme(hasTheme(raw, 'theme') ? raw.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const sections = { appearance: { primaryColor: 'color', glowIntensity: 'glow', colorMode: 'colorMode',
     edition: 'edition', preset: 'preset', brightness: 'brightness', showInactivePixels: 'showInactivePixels',
     reduceDenseGridGlow: 'reduceDenseGridGlow' },
@@ -59,14 +63,14 @@ function configure(input, widgetFamily) {
   const low = Math.round(range(threshold.low, 20, 2, 50));
   const critical = Math.round(range(threshold.critical, 10, 1, low - 1));
   const target = record(v.chargeTarget);
-  return {
+  return {themeId:theme.id,theme,
     family, layout, edition, preset,
     colorMode: pick(v.colorMode, ['monochrome', 'custom', 'adaptive', 'instrument'],
       (isHex || edition !== 'white') ? 'custom' : selected.mode || 'adaptive'),
     color: isHex ? v.color.toUpperCase() : editions[edition],
     glow: range(v.glow, presets[preset].glow, 0, 1),
     brightness: range(v.brightness, presets[preset].brightness, 0.2, 1),
-    roundness: range(v.roundness, 0.15, 0, 0.5),
+    roundness: range(v.roundness, tokens.roundness, 0, 0.5),
     thresholds: { low, critical },
     chargeTarget: { enabled: !!selected.target && target.enabled === true, percentage: Math.round(range(target.percentage, 80, 50, 100) / 5) * 5 },
     fillDirection: pick(v.fillDirection, patterns, 'horizontal'),

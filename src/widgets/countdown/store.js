@@ -1,3 +1,4 @@
+const {themeInput,storedAppearance}=require('../../themes/resolver');
 const {validId,validateEvent}=require('./model');
 
 const empty=()=>({schemaVersion:1,events:[],groups:[],instances:[],preferences:{}});
@@ -10,7 +11,7 @@ function list(value,label){
   if(!Array.isArray(value)||value.length>500)throw Error('Invalid '+label+' list.');
   return value;
 }
-function validateLibrary(input,zone){
+function validateLibrary(input,zone,catalog){
   if(!input||input.schemaVersion!==1)throw Error('Unsupported library schema.');
   const events=unique(list(input.events,'event').map(e=>validateEvent(e,zone)),'id');
   const groups=unique(list(input.groups,'group').map(g=>{
@@ -21,14 +22,16 @@ function validateLibrary(input,zone){
   const instances=unique(list(input.instances,'instance').map(i=>{
     if(!validId(i?.id)||[i.eventId,i.groupId].some(id=>id!=null&&!validId(id)))throw Error('Invalid widget instance.');
     const {id,layout,eventId,groupId,appearance,content,progress,orbit,calendar,urgency}=i;
-    return {id,layout,eventId,groupId,appearance,content,progress,orbit,calendar,urgency};
+    const selection=themeInput(i);
+    const savedAppearance=appearance==null&&!selection.present?appearance:storedAppearance(appearance,selection,catalog);
+    return {id,layout,eventId,groupId,appearance:savedAppearance,content,progress,orbit,calendar,urgency};
   }),'id');
   const p=input.preferences||{};
   const preferences={selectedEventId:validId(p.selectedEventId)?p.selectedEventId:null,
     selectedGroupId:validId(p.selectedGroupId)?p.selectedGroupId:null};
   return {schemaVersion:1,events,groups,instances,preferences};
 }
-function localStore(fm,zone){
+function localStore(fm,zone,catalog){
   const root=fm.joinPath(fm.documentsDirectory(),'Tilo/countdown');
   const backups=fm.joinPath(root,'backups');
   const path=name=>fm.joinPath(backups,name);
@@ -36,21 +39,21 @@ function localStore(fm,zone){
   function read(){
     const names=versions();
     for(const name of names){
-      try{return {library:validateLibrary(JSON.parse(fm.readString(path(name))),zone),version:name};}
+      try{return {library:validateLibrary(JSON.parse(fm.readString(path(name))),zone,catalog),version:name};}
       catch{/* Try the last valid commit. */}
     }
     if(names.length)throw Error('No valid local library backup.');
     return {library:empty(),version:null};
   }
   function write(input,expectedVersion){
-    const staged=JSON.stringify(validateLibrary(input,zone),null,2);
+    const staged=JSON.stringify(validateLibrary(input,zone,catalog),null,2);
     if(!fm.fileExists(backups))fm.createDirectory(backups,true);
     const stamp=Math.max(Date.now(),expectedVersion?Number(expectedVersion.slice(0,13))+1:0);
     const name=String(stamp).padStart(13,'0')+'-'+Math.random().toString(36).slice(2)+'.json';
     const temporary=path(name+'.tmp');
     fm.writeString(temporary,staged);
     try{
-      validateLibrary(JSON.parse(fm.readString(temporary)),zone);
+      validateLibrary(JSON.parse(fm.readString(temporary)),zone,catalog);
       if(read().version!==expectedVersion)throw Error('Library changed. Reopen the editor and try again.');
       fm.move(temporary,path(name));
     }finally{

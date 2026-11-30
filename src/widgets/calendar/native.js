@@ -1,5 +1,5 @@
 const { deviceSize,imageFor } = require('../../platform/scriptable/image');
-const { configure,layouts,original } = require('./config');
+const { configure,read,accountId,layouts,original } = require('./config');
 const { fetchCalendar } = require('./provider');
 const { clock,modelFor,refreshDate } = require('./engine');
 const { render } = require('./face');
@@ -71,9 +71,9 @@ async function run(defaultParameter){
     widget.addText('Tilo Calendar · Small, Medium or Large').textColor=new Color(original.white);
   }else{
     const input=args.widgetParameter||defaultParameter;
-    const base=configure(input,family);
-    const prefs=store(base.profile);
+    const prefs=store(accountId(read(input).profile));
     const o=configure(input,family,prefs.read());
+    widget.backgroundColor = new Color(o.theme.tokens.background);
     if(config.runsInApp){
       const mode=await setup(prefs,o.profile);
       if(mode==='close'){Script.complete();return;}
@@ -92,7 +92,7 @@ async function run(defaultParameter){
     widget.refreshAfterDate=opts.demo?new Date(Date.now()+15*60000):refreshDate(now,c,model,source.status==='available'&&spec.access!=='none');
     if(!opts.demo&&(source.status==='available'||spec.access==='none'))widget.url='calshow:';
     widget.addSpacer();
-    const image=widget.addImage(imageFor(face,w,h));
+    const image=widget.addImage(imageFor(face,w,h,opts.theme.tokens));
     image.imageSize=new Size(w,h);image.applyFittingContentMode();image.centerAlignImage();
     widget.addSpacer();
     if(config.runsInApp){

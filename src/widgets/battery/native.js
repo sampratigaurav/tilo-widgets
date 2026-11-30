@@ -11,13 +11,14 @@ async function run(defaultParameter) {
     widget.addText('Tilo Battery · Small or Medium').textColor = new Color(original.white);
   } else {
     const options = configure(args.widgetParameter || defaultParameter, family);
+    widget.backgroundColor = new Color(options.theme.tokens.background);
     const now = new Date();
     const model = batteryModel(getBatteryData(Device, now), options);
     const [w, h] = deviceSize(Device.screenSize(), options.family);
     widget.setPadding(0, 0, 0, 0);
     widget.refreshAfterDate = new Date(+now + model.refreshMinutes * 60000);
     widget.addSpacer();
-    const image = widget.addImage(imageFor(renderBattery(options, model, w, h, Device.screenScale()), w, h));
+    const image = widget.addImage(imageFor(renderBattery(options, model, w, h, Device.screenScale()), w, h, options.theme.tokens));
     image.imageSize = new Size(w, h);
     image.applyFittingContentMode();
     image.centerAlignImage();

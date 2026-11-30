@@ -1,7 +1,8 @@
+const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
 const { glyphs } = require('../../typography/glyphs');
 const { icons } = require('./icons');
-const { palettes, metrics, original } = require('./config');
+const { palettes, metrics, original: originalTokens } = require('./config');
 const { weekday, months, formatDay, intensity, chartScale, stats } = require('./calendar');
 
 const green = '#74FF98';
@@ -19,9 +20,17 @@ const age = (row, now) => row?.at == null ? '' :
     ' / ' + Math.max(0,Math.floor((now-row.at)/60000)) + ' MIN AGO';
 
 function composition(o, m, width, height, density) {
+  return renderFace('github', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o, m, width, height, density) {
+  const original = o.theme?.tokens ?? originalTokens;
   const d = drawing(o,width,height,density);
   const { led, rectangle, label, rule, physicalPixel } = d;
-  const colors = palettes[o.palette];
+  const scale = palettes[o.palette];
+  // Intermediate levels retain the approved contribution-data encoding.
+  const colors = [original.inactive, ...scale.slice(1,4), o.color];
   const [W,H] = o.referenceSize;
   const head = o.showHeader && !o.pureDisplay;
   const foot = o.showFooter && !o.pureDisplay;

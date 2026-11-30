@@ -1,6 +1,7 @@
+const { renderFace } = require('../../rendering/overrides');
 const {drawing}=require('../../rendering/drawing');
 const {glyphs}=require('../../typography/glyphs');
-const {original}=require('./config');
+const {original: originalTokens}=require('./config');
 const {percentage,durations,cells,dimensions,order,sand,parseClock}=require('./engine');
 const {icons}=require('./icons');
 const {clamp,minute}=require('../../core/units');
@@ -13,6 +14,12 @@ const names={continuum:'CONTINUUM',meridian:'MERIDIAN',hourglass:'HOURGLASS',hor
   remaining:'REMAINING',sand:'SAND','awake-mini':'AWAKE MINI',stack:'STACK',quadrant:'QUADRANT'};
 
 function render(o,m,width,height,density=2){
+  return renderFace('day', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2){
+  const original = o.theme?.tokens ?? originalTokens;
   const [W,H]=o.referenceSize;
   const stateStatus=m.state==='invalid'?'SETUP / CHECK TIME WINDOW':m.phaseError?'SETUP / CHECK FOUR PHASES':
     m.state==='before'?'WAITING'+(o.showNextWindowStart&&m.nextStart?' / STARTS '+m.c.time(m.nextStart):''):
@@ -164,7 +171,7 @@ function render(o,m,width,height,density=2){
     m.phases.forEach((phase,i)=>{
       const x=panels.x+(small?i%2:i)*panels.dx,y=panels.y+(small?Math.floor(i/2)*panels.dy:0);
       const active=phase.state==='active';
-      rectangle(x,y,panels.w,panels.h,active&&o.showCurrentPhase?marker:'#292929',1,5);
+      rectangle(x,y,panels.w,panels.h,active&&o.showCurrentPhase?marker:original.divider,1,5);
       rectangle(x+0.9,y+0.9,panels.w-1.8,panels.h-1.8,'#101010',1,4);
       const ink=i===0?sleep:o.color;
       if(o.brandTiles){
@@ -233,7 +240,7 @@ function render(o,m,width,height,density=2){
       }
       if(o.showCurrentInterval&&m.state==='active'){
         const u=o.continuousPositionMarker?m.fraction:Math.floor(m.fraction*24)/24;
-        border(x+w*u-4.1,y-amp*Math.sin(Math.PI*u)-4.1,8.2,8.2,o.color===amber?original.white:amber,1);
+        border(x+w*u-4.1,y-amp*Math.sin(Math.PI*u)-4.1,8.2,8.2,o.color.toUpperCase()===amber?original.white:amber,1);
       }
       if(!o.pureDisplay){
         if(o.showPercentage)light(pct,88,72,162,26,'center');

@@ -1,8 +1,9 @@
+const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
 const { calendar } = require('../../core/year-calendar');
 
 const { glyphs } = require('../../typography/glyphs');
-const { original,metricNames } = require('./config');
+const { original: originalTokens,metricNames } = require('./config');
 const { occupied,overlaps,placeTracks,duration,day,minute,clamp } = require('./engine');
 const { icons } = require('./icons');
 
@@ -14,6 +15,12 @@ const placeholder='—';
 const dash=['000','000','000','111','000','000','000'];
 
 function render(o,m,width,height,density=2){
+  return renderFace('calendar', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2){
+  const original = o.theme?.tokens ?? originalTokens;
   const [W,H]=o.referenceSize;
   const warning=(m.spec.access==='required' || (m.spec.access==='optional' && o.selectionMode!=='none') || o.layout==='command')&&!m.data
     ? unavailable[m.source.status] : m.source.rejected?'PARTIAL CALENDAR DATA':'';
@@ -116,7 +123,7 @@ function render(o,m,width,height,density=2){
       if(numeric){
         const label=civil(cell.date,{day:'numeric'});
         text(label,px,py+Math.max(0,(dy-(large?18:12))/2)-1,dx,large?15:10,'center',
-          today||level>=3&&!future?'#000000':!cell.inside||weekend&&o.weekendStyle==='dim'?'#888888':o.color);
+          today||level>=3&&!future?original.background:!cell.inside||weekend&&o.weekendStyle==='dim'?original.secondary:o.color);
       }
       if(dots){
         const dw=large?8:4;
@@ -136,7 +143,7 @@ function render(o,m,width,height,density=2){
       const today=entry.date===m.today&&o.highlightToday;
       text(civil(entry.date,{weekday:'narrow'}),xx,y,step,8,'center');
       rectangle(xx+2,y+16,step-4,tileHeight,today?todayColor:'#101010',1,4);
-      light(civil(entry.date,{day:'numeric'}),xx,y+19,step,segments?20:11,'center',today?'#000000':o.color);
+      light(civil(entry.date,{day:'numeric'}),xx,y+19,step,segments?20:11,'center',today?original.background:o.color);
       if(!o.showEventIndicators||!m.data)return;
       if(segments){
         const sx=(step-5)/5;
@@ -417,7 +424,7 @@ function render(o,m,width,height,density=2){
       };
       o.modules.forEach((metric,i)=>{
         const x=20+(i%2)*153,y=39+Math.floor(i/2)*66;
-        outline(x,y,145,57,'#292929',0.65,6);
+        outline(x,y,145,57,original.divider,0.65,6);
         rectangle(x+1,y+1,143,55,'#101010',1,5);
         text(metricNames[metric],x+9,y+8,127,8);
         light(vals[metric],x+9,y+24,127,21);

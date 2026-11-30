@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const {configure,layouts,reference,original,editions,presets,modes,traversal,supported}=require('./config');
 const {dayModel,parseClock}=require('./engine');
@@ -58,7 +59,7 @@ for(let i=0;i<4;i++){
 const el=key=>fields[key].el;
 function set(key,value){if(el(key).type==='checkbox')el(key).checked=!!value;else el(key).value=value??'';}
 function defaults(layout,reset){
-  const o=configure(layout);
+  const o=configure(themes.parameter({layout}));
   for(const [key,value] of Object.entries(o))if(key in fields&&
       (reset||!['timezone',...schedule].includes(key)))set(key,sliders[key]?Math.round(value*100):value);
   if(reset){
@@ -73,7 +74,7 @@ function paint(canvas,o,m){
   const [w,h]=reference[o.family],density=3;
   canvas.width=w*density;canvas.height=h*density;canvas.style.aspectRatio=w+' / '+h;
   canvas.setAttribute('aria-label',pretty(o.layout)+' illustrative Day preview');
-  paintCommands(canvas, render(o,m,w,h,density), w, h, density, original);
+  paintCommands(canvas, render(o,m,w,h,density), w, h, density, o.theme.tokens);
 }
 function update(){
   const data={};
@@ -84,7 +85,7 @@ function update(){
   }
   if(el('customPhases').checked)data.phaseDefinitions=Array.from({length:4},(_,i)=>({
     name:el('phaseName'+i).value.trim(),start:el('phaseStart'+i).value.trim(),end:el('phaseEnd'+i).value.trim()}));
-  const o=configure(data),spec=layouts[o.layout];
+  const o=configure(themes.parameter(data)),spec=layouts[o.layout];
   const is=(...values)=>values.includes(o.layout);
   const matrix=!!spec.matrix&&spec.matrix!==16, phase=is('pulse','quadrant');
   const show={
@@ -120,14 +121,15 @@ function update(){
     for(const key of schedule)delete out[key];
     delete out.phaseDefinitions;
   }
-  output.value=JSON.stringify(out);
+  output.value=JSON.stringify(themes.parameter(out));
   status.textContent='';
 }
-function reset(){defaults('continuum',true);update();}
+function reset(){ themes.reset();defaults('continuum',true);update();}
+const themes = themeControl(form, configure);
 form.addEventListener('submit',event=>event.preventDefault());
 form.addEventListener('input',event=>{
   if(event.target===el('layout'))defaults(el('layout').value,false);
-  if(event.target===el('preset')){const p=presets[el('preset').value];set('glow',p.glow*100);set('brightness',p.brightness*100);}
+  if(event.target===el('preset')){const p=themes.current().presets[el('preset').value];set('glow',p.glow*100);set('brightness',p.brightness*100);}
   update();
 });
 document.getElementById('reset').addEventListener('click',reset);

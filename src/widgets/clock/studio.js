@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const { configure, editions, presets, layouts, reference, original } = require('./config');
 const { clockModel, zonedTime } = require('./time');
@@ -56,12 +57,12 @@ for (const [key, label] of [
 
 const value = key => variables[key].input.value;
 function loadDefaults(layout, preset) {
-  const defaults = configure({ layout, preset });
+  const defaults = configure(themes.parameter({ layout, preset }));
   if (!preset) defaults.preset = 'soft-glow';
   for (const [key, item] of Object.entries(variables)) {
     if (!(key in defaults)) continue;
     if (item.input.type === 'checkbox') item.input.checked = defaults[key];
-    else if (ranges[key]) item.input.value = Math.round(defaults[key] * 100);
+    else if (ranges[key]) item.input.value = defaults[key] * 100;
     else item.input.value = defaults[key];
   }
 }
@@ -73,7 +74,7 @@ function paint(canvas, options, instant) {
   canvas.height = h * density;
   canvas.style.aspectRatio = w + ' / ' + h;
   canvas.setAttribute('aria-label', pretty(options.layout) + ' clock preview');
-  paintCommands(canvas, drawFace(options, clockModel(instant, options), w, h, density), w, h, density, original);
+  paintCommands(canvas, drawFace(options, clockModel(instant, options), w, h, density), w, h, density, options.theme.tokens);
 }
 
 function update() {
@@ -86,7 +87,7 @@ function update() {
   }
   if (parameter.edition === 'custom') delete parameter.edition;
   else delete parameter.color;
-  const options = configure(parameter);
+  const options = configure(themes.parameter(parameter));
   const isOrbit = layouts[options.layout].minuteVisualization === 'ring';
   const isDual = options.layout === 'dual';
   const isModular = options.layout === 'modular';
@@ -112,23 +113,25 @@ function update() {
   const instant = new Date(+sample - corrected.offset * 60000);
   preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
   paint(preview, options, instant);
-  output.value = JSON.stringify(parameter);
+  output.value = JSON.stringify(themes.parameter(parameter));
   status.textContent = '';
 }
 
 function reset() {
+  themes.reset();
   loadDefaults('signature');
   variables.hour.input.value = 13;
   variables.minute.input.value = 51;
   update();
 }
 
+const themes = themeControl(form, configure);
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target === variables.layout.input) {
     loadDefaults(value('layout'));
   } else if (event.target === variables.preset.input) {
-    const preset = presets[value('preset')];
+    const preset = themes.current().presets[value('preset')];
     variables.glow.input.value = preset.glow * 100;
     variables.brightness.input.value = preset.brightness * 100;
   }

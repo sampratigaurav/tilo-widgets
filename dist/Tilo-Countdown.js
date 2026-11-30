@@ -4,7 +4,7 @@ await (function () {
 const modules = {
 "widgets/countdown/native": function (module, require) {
 const {deviceSize,imageFor}=require("platform/scriptable/image");
-const {configure,original,parse}=require("widgets/countdown/config");
+const {layoutFor,original,parse}=require("widgets/countdown/config");
 const {refreshDate}=require("widgets/countdown/model");
 const {deviceZone}=require("widgets/countdown/time");
 const {localStore,empty}=require("widgets/countdown/store");
@@ -36,18 +36,19 @@ async function run(defaultParameter){
     }
     let library,now;
     if(p.demo){
-      const demo=sample(configure(p,family).layout);
+      const demo=sample(layoutFor(p,family).layout);
       library=demo.library;now=demo.now;p={...demo.parameter,...p};
     }else{
       now=Date.now();
       try{library=store.read().library;}catch{library=empty();p={...p,setupError:true};}
     }
     const {options,model}=widgetModel(p,family,library,now,p.demo?'UTC':zone);
+    widget.backgroundColor = new Color(options.theme.tokens.background);
     const [w,h]=nativeSize(Device.screenSize(),options.family);
     widget.setPadding(0,0,0,0);
     widget.refreshAfterDate=p.demo?new Date(Date.now()+30*60000):refreshDate(now,model.all,options);
     widget.addSpacer();
-    const image=widget.addImage(imageFor(render(options,model,w,h,Device.screenScale()),w,h));
+    const image=widget.addImage(imageFor(render(options,model,w,h,Device.screenScale()),w,h,options.theme.tokens));
     image.imageSize=new Size(w,h);
     image.applyFittingContentMode();
     image.centerAlignImage();
@@ -146,6 +147,12 @@ const presets = {
   night: { glow: 0.15, brightness: 0.45 },
 };
 module.exports = { original, editions, presets };
+
+// Keep legacy exports available as compatibility defaults for callers without resolved options.
+module.exports.definition = {
+  schemaVersion: 1, id: 'original', label: 'Original',
+  tokens: original, editions, presets, typography: { labelFont: 'mono' },
+};
 },
 "rendering/frames": function (module, require) {
 const reference = { small: [158, 158], medium: [338, 158] };
@@ -153,6 +160,7 @@ const reference = { small: [158, 158], medium: [338, 158] };
 module.exports = { reference };
 },
 "widgets/countdown/config": function (module, require) {
+const { themeInput, resolveTheme } = require("themes/resolver");
 const { original, editions, presets } = require("themes/original");
 const {traversal}=require("components/matrix");
 const registry=require("widgets/countdown/registry");
@@ -171,11 +179,17 @@ function parse(parameter){
     return p&&typeof p==='object'&&!Array.isArray(p)?p:{setupError:true};
   } catch { return {setupError:true}; }
 }
-function configure(parameter,family,event){
-  const p=parse(parameter);
+function layoutFor(p,family){
   const requested=typeof p.layout==='string'?p.layout:p.layout?.selected;
   const familyKey=owns(defaultLayout,family)?family:owns(registry,requested)?registry[requested].family:'medium';
   const layout=owns(registry,requested)&&registry[requested].family===familyKey?requested:defaultLayout[familyKey];
+  return {layout,family:familyKey};
+}
+function configure(parameter,family,event, catalog, resolvedTheme){
+  const p=parse(parameter);
+  const theme = resolvedTheme ?? resolveTheme(themeInput(p).value, catalog);
+  const { editions, presets, tokens } = theme;
+  const {layout,family:familyKey}=layoutFor(p,family);
   const spec=registry[layout];
   const a={...p.appearance,...p.content,...p.progress,...p.matrix,...p};
   const pick=(value,values,fallback)=>values.includes(value)?value:fallback;
@@ -189,10 +203,10 @@ function configure(parameter,family,event){
       return (locale.getWeekInfo?.()??locale.weekInfo)?.firstDay%7 || ((locale.getWeekInfo?.()??locale.weekInfo)?.firstDay===7?0:1);
     }catch{return 1;}
   };
-  return {layout,spec,family:familyKey,referenceSize:reference[familyKey],setupError:p.setupError===true,
+  return {themeId:theme.id,theme,layout,spec,family:familyKey,referenceSize:reference[familyKey],setupError:p.setupError===true,
     eventId:p.eventId,groupId:p.groupId,instanceId:p.instanceId,demo:p.demo===true,
     palette,preset,color:editions[palette],glow:num(a.glow??a.glowIntensity,0,1,presets[preset].glow),
-    brightness:num(a.brightness,0.2,1,presets[preset].brightness),roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,0.15),
+    brightness:num(a.brightness,0.2,1,presets[preset].brightness),roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,tokens.roundness),
     direction:pick(a.direction,['elapsed','remaining'],'elapsed'),fillDirection:pick(a.fillDirection,traversal,'horizontal'),
     orbitDirection:pick(a.orbitDirection??p.orbit?.direction,['clockwise','counterclockwise'],'clockwise'),
     showCurrentPosition:flag(a.showCurrentPosition??p.orbit?.showCurrentPosition),fractionalFill:flag(a.fractionalFill),
@@ -207,7 +221,152 @@ function configure(parameter,family,event){
     dateTimeFormat:pick(a.timeFormat,['12h','24h','system'],'system'),
     sortMode:pick(a.sortMode,['upcoming-first','manual'],'upcoming-first')};
 }
-module.exports={parse,configure,registry,original,editions,presets,reference,traversal};
+module.exports={parse,layoutFor,configure,registry,original,editions,presets,reference,traversal};
+},
+"themes/resolver": function (module, require) {
+const { owns, idSyntax } = require("themes/contract");
+const { registry } = require("themes/registry");
+
+function resolveTheme(value, catalog = registry) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return (idSyntax(id) ? catalog.get(id) : undefined) ?? catalog.get('original');
+}
+function themeInput(parameter, savedAppearance) {
+  if (owns(parameter,'theme')) return {present:true,value:parameter.theme};
+  if (owns(parameter,'appearance') && owns(parameter.appearance,'theme')) return {present:true,value:parameter.appearance.theme};
+  if (owns(savedAppearance,'theme')) return {present:true,value:savedAppearance.theme};
+  return {present:false};
+}
+function storedAppearance(appearance, selection, catalog) {
+  const {theme:ignored,...result} = appearance ?? {};
+  const theme = resolveTheme(selection.value,catalog);
+  if (selection.present && theme.id !== 'original') result.theme = theme.id;
+  return result;
+}
+module.exports = {resolveTheme, themeInput, storedAppearance};
+},
+"themes/contract": function (module, require) {
+const layoutSlugs = require("themes/layouts");
+
+const owns = (object, key) => object != null && Object.prototype.hasOwnProperty.call(object, key);
+const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const idSyntax = value => typeof value === 'string' && value.length <= 32 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const ranges = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+const fields = ['schemaVersion', 'id', 'label', 'tokens', 'editions', 'presets', 'typography'];
+const tokenColors = ['background', 'white', 'inactive', 'secondary', 'divider', 'dim'];
+const editionIds = ['white', 'lavender', 'ice-blue', 'phosphor', 'amber', 'crimson'];
+const presetIds = ['classic', 'soft-glow', 'neon', 'night'];
+
+function object(value, label, required, optional = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      ![null, Object.prototype].includes(Object.getPrototypeOf(value))) {
+    throw new TypeError('Invalid theme ' + label);
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    if (![...required, ...optional].includes(key) || !owns(Object.getOwnPropertyDescriptor(value, key), 'value')) {
+      throw new TypeError('Unknown or non-data theme field in ' + label + ': ' + String(key));
+    }
+  }
+  for (const key of required) {
+    if (!owns(value, key)) throw new TypeError('Missing theme ' + label + '.' + key);
+  }
+}
+function checkedMap(value, label, keys, check, copyValue = entry => entry) {
+  object(value, label, keys);
+  const copy = Object.create(null);
+  for (const key of keys) {
+    if (!check(value[key])) throw new TypeError('Invalid theme ' + label + '.' + key);
+    copy[key] = copyValue(value[key]);
+  }
+  return Object.freeze(copy);
+}
+
+const frozenOverride = implementation => Object.freeze(context => implementation(context));
+
+function validateTheme(definition) {
+  object(definition, 'definition', fields, ['components','layouts']);
+  const {schemaVersion, id, label, tokens, editions, presets, typography} = definition;
+  if (schemaVersion !== 1 || !idSyntax(id) || typeof label !== 'string' || !label.trim()) {
+    throw new TypeError('Invalid theme version, ID or label');
+  }
+  object(tokens, 'tokens', [...tokenColors, 'gap', 'roundness', 'segments']);
+  const colors = checkedMap(Object.fromEntries(tokenColors.map(key => [key, tokens[key]])), 'tokens', tokenColors, hex);
+  if (!ranges(tokens.gap, 0, 1) || !ranges(tokens.roundness, 0, .5) ||
+      !Number.isInteger(tokens.segments) || !ranges(tokens.segments, 12, 120)) {
+    throw new TypeError('Invalid theme geometry');
+  }
+  object(presets, 'presets', presetIds);
+  const fixedPresets = Object.fromEntries(presetIds.map(key => {
+    const p = presets[key];
+    object(p, 'preset ' + key, ['glow','brightness']);
+    if (!ranges(p.glow, 0, 1) || !ranges(p.brightness, .2, 1)) throw new TypeError('Invalid theme preset ' + key);
+    return [key, Object.freeze({glow:p.glow, brightness:p.brightness})];
+  }));
+  object(typography, 'typography', ['labelFont']);
+  if (!['mono','system'].includes(typography.labelFont)) throw new TypeError('Invalid theme label font');
+
+  const components = Object.create(null), layouts = Object.create(null);
+  if (owns(definition, 'components')) {
+    object(definition.components, 'components', [], ['led']);
+    if (owns(definition.components, 'led')) {
+      if (typeof definition.components.led !== 'function') throw new TypeError('Invalid LED override');
+      components.led = frozenOverride(definition.components.led);
+    }
+  }
+  if (owns(definition, 'layouts')) {
+    object(definition.layouts, 'layouts', [], Object.keys(layoutSlugs));
+    for (const category of Object.keys(definition.layouts)) {
+      const overrides = definition.layouts[category];
+      const allowed = layoutSlugs[category].filter(slug => category !== 'github' || slug !== 'repository-hub');
+      object(overrides, 'layouts.' + category, [], allowed);
+      layouts[category] = checkedMap(overrides, 'layouts.' + category, Object.keys(overrides), value => typeof value === 'function', frozenOverride);
+    }
+  }
+  return Object.freeze({
+    schemaVersion, id, label:label.trim(),
+    tokens:Object.freeze({...colors, gap:tokens.gap, roundness:tokens.roundness, segments:tokens.segments}),
+    editions:checkedMap(editions, 'editions', editionIds, hex), presets:Object.freeze(fixedPresets),
+    typography:Object.freeze({labelFont:typography.labelFont}),
+    components:Object.freeze(components), layouts:Object.freeze(layouts),
+  });
+}
+module.exports = {validateTheme, owns, hex, idSyntax};
+},
+"themes/layouts": function (module, require) {
+// Static override allowlist. The compatibility test checks it against the layout registries.
+module.exports = Object.freeze({
+  clock: Object.freeze(["signature", "orbit", "timeline", "dual", "stack", "compact", "orbit-mini", "modular"]),
+  weather: Object.freeze(["atmos", "forecast", "thermal", "rain-radar", "solstice", "observatory", "atmos-mini", "sky", "rain-gauge", "horizon"]),
+  year: Object.freeze(["epoch", "odyssey", "almanac", "meridian", "chronicle", "hourglass", "epoch-mini", "orbit-year", "percent", "countdown", "chapters", "sand"]),
+  battery: Object.freeze(["power", "reactor", "cell", "voltage", "dynamo", "reserve", "power-mini", "core", "cell-mini", "cartridge", "bolt", "stack"]),
+  github: Object.freeze(["commit", "streak", "pulse", "terminal-core", "orbit-code", "repository", "signal", "observatory", "chronicle", "command-center", "atlas", "repository-hub", "discipline"]),
+  calendar: Object.freeze(["date", "pocket", "mosaic-mini", "next", "week-mini", "load-mini", "signature", "agenda", "timeline", "mosaic", "weekline", "horizon", "command", "planner", "chronicle", "rhythm", "orbit", "observatory"]),
+  day: Object.freeze(["continuum", "meridian", "hourglass", "horizon", "duality", "awake", "grid-144", "pulse", "percent", "orbit-mini", "mosaic-mini", "remaining", "sand", "awake-mini", "stack", "quadrant"]),
+  moon: Object.freeze(["luna", "orbital", "phases", "terminator", "selene", "eclipse", "lunation", "observatory", "luna-mini", "crescent", "orbit-mini", "phase-mini", "full-moon", "lunar-age", "halo", "monolith"]),
+  countdown: Object.freeze(["epoch", "journey", "orbit", "hourglass", "chronos", "horizon", "milestone", "timeline", "since", "duality", "days", "orbit-mini", "mosaic", "sand", "moment", "since-mini", "stack", "deadline", "observatory", "atlas", "calendar", "command-center", "chronicle", "momentum"]),
+  life: Object.freeze(["age", "years-mini", "orbit-mini", "days-lived", "weeks-lived", "chapter", "birthday", "mosaic", "decade-mini", "moment", "existence", "years", "months", "decades", "orbit", "journey", "perspective", "birthdays", "chapters", "continuum", "now", "duality", "life-calendar", "atlas", "century", "chronicle", "decades-dashboard", "eternity", "seasons", "reflection"]),
+});
+},
+"themes/registry": function (module, require) {
+const { validateTheme } = require("themes/contract");
+const { definition } = require("themes/original");
+
+function createRegistry(definitions) {
+  if (!Array.isArray(definitions)) throw new TypeError('Expected static theme definitions');
+  const themes = new Map();
+  for (const value of definitions) {
+    const theme = validateTheme(value);
+    if (themes.has(theme.id)) throw new TypeError('Duplicate theme ' + theme.id);
+    themes.set(theme.id, theme);
+  }
+  const original = themes.get('original');
+  if (!original) throw new TypeError('Missing Original theme');
+  const ordered = Object.freeze([original, ...[...themes.values()].filter(theme => theme !== original)]);
+  return Object.freeze({get:id => themes.get(id), list:() => ordered});
+}
+
+const registry = createRegistry([definition]);
+module.exports = {createRegistry, registry};
 },
 "components/matrix": function (module, require) {
 const { clamp } = require("core/units");
@@ -1285,6 +1444,7 @@ module.exports = {
 };
 },
 "widgets/countdown/store": function (module, require) {
+const {themeInput,storedAppearance}=require("themes/resolver");
 const {validId,validateEvent}=require("widgets/countdown/model");
 
 const empty=()=>({schemaVersion:1,events:[],groups:[],instances:[],preferences:{}});
@@ -1297,7 +1457,7 @@ function list(value,label){
   if(!Array.isArray(value)||value.length>500)throw Error('Invalid '+label+' list.');
   return value;
 }
-function validateLibrary(input,zone){
+function validateLibrary(input,zone,catalog){
   if(!input||input.schemaVersion!==1)throw Error('Unsupported library schema.');
   const events=unique(list(input.events,'event').map(e=>validateEvent(e,zone)),'id');
   const groups=unique(list(input.groups,'group').map(g=>{
@@ -1308,14 +1468,16 @@ function validateLibrary(input,zone){
   const instances=unique(list(input.instances,'instance').map(i=>{
     if(!validId(i?.id)||[i.eventId,i.groupId].some(id=>id!=null&&!validId(id)))throw Error('Invalid widget instance.');
     const {id,layout,eventId,groupId,appearance,content,progress,orbit,calendar,urgency}=i;
-    return {id,layout,eventId,groupId,appearance,content,progress,orbit,calendar,urgency};
+    const selection=themeInput(i);
+    const savedAppearance=appearance==null&&!selection.present?appearance:storedAppearance(appearance,selection,catalog);
+    return {id,layout,eventId,groupId,appearance:savedAppearance,content,progress,orbit,calendar,urgency};
   }),'id');
   const p=input.preferences||{};
   const preferences={selectedEventId:validId(p.selectedEventId)?p.selectedEventId:null,
     selectedGroupId:validId(p.selectedGroupId)?p.selectedGroupId:null};
   return {schemaVersion:1,events,groups,instances,preferences};
 }
-function localStore(fm,zone){
+function localStore(fm,zone,catalog){
   const root=fm.joinPath(fm.documentsDirectory(),'Tilo/countdown');
   const backups=fm.joinPath(root,'backups');
   const path=name=>fm.joinPath(backups,name);
@@ -1323,21 +1485,21 @@ function localStore(fm,zone){
   function read(){
     const names=versions();
     for(const name of names){
-      try{return {library:validateLibrary(JSON.parse(fm.readString(path(name))),zone),version:name};}
+      try{return {library:validateLibrary(JSON.parse(fm.readString(path(name))),zone,catalog),version:name};}
       catch{/* Try the last valid commit. */}
     }
     if(names.length)throw Error('No valid local library backup.');
     return {library:empty(),version:null};
   }
   function write(input,expectedVersion){
-    const staged=JSON.stringify(validateLibrary(input,zone),null,2);
+    const staged=JSON.stringify(validateLibrary(input,zone,catalog),null,2);
     if(!fm.fileExists(backups))fm.createDirectory(backups,true);
     const stamp=Math.max(Date.now(),expectedVersion?Number(expectedVersion.slice(0,13))+1:0);
     const name=String(stamp).padStart(13,'0')+'-'+Math.random().toString(36).slice(2)+'.json';
     const temporary=path(name+'.tmp');
     fm.writeString(temporary,staged);
     try{
-      validateLibrary(JSON.parse(fm.readString(temporary)),zone);
+      validateLibrary(JSON.parse(fm.readString(temporary)),zone,catalog);
       if(read().version!==expectedVersion)throw Error('Library changed. Reopen the editor and try again.');
       fm.move(temporary,path(name));
     }finally{
@@ -1351,25 +1513,29 @@ function localStore(fm,zone){
 module.exports={localStore,validateLibrary,empty};
 },
 "widgets/countdown/select": function (module, require) {
+const {resolveTheme,themeInput}=require("themes/resolver");
 const {parse,configure}=require("widgets/countdown/config");
 const {normalize,upcoming,compare}=require("widgets/countdown/model");
 
-function widgetModel(parameter,family,library,now,zone){
+function widgetModel(parameter,family,library,now,zone,catalog){
   let p=parse(parameter);
+  let selection=themeInput(p);
   if(p.instanceId){
     const saved=library.instances.find(i=>i.id===p.instanceId);
     if(!saved)p={...p,setupError:true};
     else {
       const overrides=p;
+      selection=themeInput(overrides,saved.appearance);
       p={...saved,...overrides};
       for(const key of ['appearance','content','progress','orbit','calendar','urgency'])p[key]={...saved[key],...overrides[key]};
     }
   }
+  const theme=resolveTheme(selection.value,catalog);
   const active=library.events.filter(e=>!e.completion.archived);
   const selected=p.eventId??(p.groupId?null:library.preferences.selectedEventId);
   const groupId=p.groupId??library.preferences.selectedGroupId;
   const group=library.groups.find(g=>g.id===groupId);
-  let options=configure(p,family);
+  let options=configure(p,family,undefined,catalog,theme);
   if((p.groupId&&!group)||(p.eventId&&!library.events.some(e=>e.id===p.eventId)))options={...options,setupError:true};
   const pool=group?group.eventIds.map(id=>active.find(e=>e.id===id)).filter(Boolean):active;
   const normalized=new Map();
@@ -1385,7 +1551,7 @@ function widgetModel(parameter,family,library,now,zone){
   if(!selected&&['since','since-mini'].includes(options.layout)){
     primary=rows.filter(m=>m.status==='count-up'||m.event.mode==='count-up').sort((a,b)=>compare(b,a))[0]??primary;
   }
-  options={...configure(p,family,primary?.event),setupError:options.setupError};
+  options={...configure(p,family,primary?.event,catalog,theme),setupError:options.setupError};
   const manual=(p.sortMode??group?.sortMode)==='manual';
   const dashboard=(manual?rows:next).filter(e=>e!==primary);
   const history=rows.filter(e=>e.targetMs<now).sort(compare).slice(-2);
@@ -1439,13 +1605,14 @@ function sample(layout,settings={}){
 module.exports={sample};
 },
 "widgets/countdown/face": function (module, require) {
+const { renderFace } = require("rendering/overrides");
 const {drawing}=require("rendering/drawing");
 const {glyphs}=require("typography/glyphs");
 const {order,sand}=require("components/matrix");
 const {ringCells,ringPoint,rankFill}=require("components/radial");
 const {formatDuration,visualDuration,urgency,calendarCells,categories}=require("widgets/countdown/model");
 const {DAY,pad}=require("widgets/countdown/time");
-const {original,editions}=require("widgets/countdown/config");
+const {original: originalTokens,editions: originalEditions}=require("widgets/countdown/config");
 const icons=require("widgets/countdown/icons");
 const ice='#BEDCFF', amber='#FFB45E', green='#74FF98', lavender='#C7B5FF', red='#FF7373';
 const panel='#101010';
@@ -1453,11 +1620,18 @@ const upper=value=>String(value??'').toUpperCase();
 const SPACING={small:14,medium:18,large:20};
 
 function render(o,m,width,height,density=2){
+  return renderFace('countdown', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2){
+  const original = o.theme?.tokens ?? originalTokens;
+  const editions = o.theme?.editions ?? originalEditions;
   const [W,H]=o.referenceSize, inset=SPACING[o.family], face=drawing(o,width,height,density);
   const backdrop=drawing(o,width,height,density);
   const e=m.primary,j=e?.journey,spec=o.spec;
   const head=o.showHeader&&!o.pureDisplay,foot=o.showFooter&&!o.pureDisplay;
-  const current=o.color===green?original.white:green;
+  const current=o.color.toUpperCase()===green?original.white:green;
   const text=(value,x,y,w,font=8,align='left',color=original.secondary)=>face.label(upper(value),x,y,w,font,align,color);
   const hero=(value,x,y,w,font=26,align='left',color=o.color)=>text(value,x,y,w,font,align,color);
   const rect=(x,y,w,h,color=panel,radius=0)=>face.rectangle(x,y,w,h,color,1,radius);
@@ -1799,11 +1973,63 @@ function render(o,m,width,height,density=2){
 }
 module.exports={render};
 },
-"rendering/drawing": function (module, require) {
-const { original } = require("themes/original");
+"rendering/overrides": function (module, require) {
+const { hex } = require("themes/contract");
 const { reference } = require("rendering/frames");
 
-function drawing(options, width, height, density, theme = original) {
+// Snapshot only when an override is active. Functions are trusted static code and remain callable.
+function readOnly(value, seen = new WeakMap()) {
+  if (!value || typeof value !== 'object') return value;
+  if (seen.has(value)) return seen.get(value);
+  if (value instanceof Date) {
+    const date = new Date(value.getTime());
+    return new Proxy(date, {
+      set: () => false,
+      defineProperty: () => false,
+      deleteProperty: () => false,
+      get(target,key) {
+        const item = Reflect.get(target,key);
+        if (typeof item !== 'function') return item;
+        if (typeof key === 'string' && key.startsWith('set')) {
+          return () => { throw new TypeError('Read-only date'); };
+        }
+        return item.bind(target);
+      },
+    });
+  }
+  const copy = Array.isArray(value) ? [] : Object.create(null);
+  seen.set(value,copy);
+  for (const key of Object.keys(value)) copy[key] = readOnly(value[key],seen);
+  return Object.freeze(copy);
+}
+
+function validCommand(command) {
+  if (!command || !['rect','text'].includes(command.type) || !hex(command.color) ||
+      ![command.x,command.y,command.w,command.h].every(Number.isFinite) || command.w <= 0 || command.h <= 0) return false;
+  if (command.type === 'rect') return Number.isFinite(command.alpha) && command.alpha >= 0 && command.alpha <= 1 &&
+    Number.isFinite(command.radius) && command.radius >= 0;
+  return typeof command.text === 'string' && Number.isFinite(command.size) && command.size > 0 &&
+    ['left','center','right'].includes(command.align) && [undefined,'mono','system'].includes(command.font);
+}
+
+function renderFace(category, options, model, width, height, density, renderDefault) {
+  const override = options.theme?.layouts[category]?.[options.layout];
+  if (!override) return renderDefault();
+  const [logicalWidth,logicalHeight] = options.referenceSize ?? reference[options.family];
+  const frame = Object.freeze({width:logicalWidth,height:logicalHeight,outputWidth:width,outputHeight:height,density});
+  const commands = override(Object.freeze({options:readOnly(options),model:readOnly(model),frame,renderDefault}));
+  if (!Array.isArray(commands) || !Array.from(commands).every(validCommand)) throw new TypeError('Invalid layout override commands');
+  return commands;
+}
+module.exports = {renderFace, readOnly};
+},
+"rendering/drawing": function (module, require) {
+const { original } = require("themes/original");
+const { hex } = require("themes/contract");
+const { readOnly } = require("rendering/overrides");
+const { reference } = require("rendering/frames");
+
+function drawing(options, width, height, density, theme = options.theme?.tokens ?? original) {
   const [refWidth, refHeight] = options.referenceSize || reference[options.family];
   const scale = Math.min(width / refWidth, height / refHeight);
   const originX = (width - refWidth * scale) / 2;
@@ -1826,7 +2052,7 @@ function drawing(options, width, height, density, theme = original) {
     });
   }
 
-  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+  function emitLED(x, y, w, h, intensity, radius, color, glow) {
     if (intensity === 0) {
       if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
       return;
@@ -1842,12 +2068,36 @@ function drawing(options, width, height, density, theme = original) {
     shape(cores, x, y, w, h, color, brightness, radius);
   }
 
+  const override = options.theme?.components.led;
+  const optionView = override ? readOnly(options) : null;
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (!override) { emitLED(x,y,w,h,intensity,radius,color,glow); return; }
+    let visual;
+    let calls = 0;
+    const emitDefault = (patch = {}) => {
+      if (++calls !== 1) throw new TypeError('LED emitDefault must be called exactly once');
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || ![Object.prototype,null].includes(Object.getPrototypeOf(patch)) ||
+          Reflect.ownKeys(patch).some(key => !['color','glow','radius'].includes(key))) {
+        throw new TypeError('Invalid LED visual patch');
+      }
+      const {color:ink=color,glow:strength=glow,radius:corner=radius} = patch;
+      if (!hex(ink) || !Number.isFinite(strength) || strength < 0 || strength > 1 ||
+          !Number.isFinite(corner) || corner < 0 || ('radius' in patch && corner > Math.min(w,h)/2)) {
+        throw new TypeError('Invalid LED visual patch');
+      }
+      visual = [corner,ink,strength];
+    };
+    override(Object.freeze({x,y,w,h,intensity,radius,color,glow,options:optionView,tokens:theme,emitDefault}));
+    if (calls !== 1 || !visual) throw new TypeError('LED emitDefault must be called exactly once with a valid patch');
+    emitLED(x,y,w,h,intensity,...visual);
+  }
+
   function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
     if (!text) return;
     const font = Math.min(size, w / (text.length * 0.63));
     overlays.push({
       type: 'text', text, x: originX + x * scale, y: originY + y * scale,
-      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle ?? (options.theme?.id === 'original' ? undefined : options.theme?.typography.labelFont),
     });
   }
 
@@ -1944,6 +2194,7 @@ const rankFill = (fraction,count,index) => clamp(fraction*count-index);
 module.exports = {diskCells,ringPoint,ringCells,rankFill};
 },
 "widgets/countdown/setup": function (module, require) {
+const {themeInput,storedAppearance}=require("themes/resolver");
 const {validateEvent,validId}=require("widgets/countdown/model");
 const {validateLibrary}=require("widgets/countdown/store");
 const {parse}=require("widgets/countdown/config");
@@ -2104,7 +2355,7 @@ async function editInstance(library){
     throw Error('Check instance ID and referenced IDs.');
   }
   replace(library.instances,id,{id,layout:layout||appearance.layout,eventId:eventId||undefined,groupId:groupId||undefined,
-    appearance,content:appearance.content,progress:appearance.progress,orbit:appearance.orbit,calendar:appearance.calendar,urgency:appearance.urgency});
+    appearance:storedAppearance(appearance,themeInput(appearance)),content:appearance.content,progress:appearance.progress,orbit:appearance.orbit,calendar:appearance.calendar,urgency:appearance.urgency});
   return true;
 }
 async function setup(store,zone){

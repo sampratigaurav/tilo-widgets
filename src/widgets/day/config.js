@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const { reference } = require('../../rendering/frames');
 const families={medium:['continuum','meridian','hourglass','horizon','duality','awake','grid-144','pulse'],
@@ -14,7 +16,7 @@ const supported=[24,48,96,144,288,1440];
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v)?v:{};
 
-function configure(input,family){
+function configure(input,family, catalog){
   let p=input;
   if(typeof p==='string'){
     const k=p.trim();
@@ -22,6 +24,8 @@ function configure(input,family){
     else try{p=JSON.parse(k);}catch{p={};}
   }
   p=object(p);
+  const theme = resolveTheme(hasTheme(p, 'theme') ? p.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const raw={...object(p.appearance),...object(p.matrix),...object(p.time),
     ...object(p.progress),...object(p.duration),...object(p.horizon),...object(p.hourglass),...object(p.content),...p};
   const requested=typeof p.layout==='string'?p.layout:object(p.layout).selected;
@@ -39,7 +43,7 @@ function configure(input,family){
     (raw.resolution!==288||family==='medium')&&
     (raw.resolution!==1440||family==='medium'&&raw.enableExperimentalResolutions===true)?raw.resolution:spec.matrix||null;
   const choices=layout==='awake-mini'?traversal.slice(0,4):traversal;
-  return {
+  return {themeId:theme.id,theme,
     layout,family,palette,preset,color:editions[palette],referenceSize:reference[family],mode,
     timezone:text('timezone','device')||'device',locale:'en-GB',
     timeFormat:String(raw.timeFormat).startsWith('12')?'12h':'24h',
@@ -66,7 +70,7 @@ function configure(input,family){
     phases:Array.isArray(raw.phaseDefinitions)?raw.phaseDefinitions:Array.isArray(p.phases)?p.phases:object(p.phases).definitions,
     glow:number(raw.glow??raw.glowIntensity,0,1,presets[preset].glow),
     brightness:number(raw.brightness,0.2,1,presets[preset].brightness),
-    roundness:number(raw.roundness??raw.cornerRadiusRatio,0,0.5,0.15),
+    roundness:number(raw.roundness??raw.cornerRadiusRatio,0,0.5,tokens.roundness),
     showHeader:flag('showHeader'),showFooter:flag('showFooter'),showCurrentTime:flag('showCurrentTime'),
     showElapsedTime:flag('showElapsedTime'),showRemainingTime:flag('showRemainingTime'),
     showPercentage:flag('showPercentage'),showIntervalCount:flag('showIntervalCount'),

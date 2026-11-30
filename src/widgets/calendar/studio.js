@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const { configure,layouts,reference,original,editions,presets,metricNames } = require('./config');
 const { clock,modelFor } = require('./engine');
@@ -53,7 +54,7 @@ for(let i=0;i<4;i++)field('module'+i,'Metric '+(i+1),'select',Object.keys(metric
 const e=key=>fields[key].el;
 function set(key,val){if(e(key).type==='checkbox')e(key).checked=Boolean(val);else e(key).value=val??'';}
 function defaults(layout,reset){
-  const o=configure(layout);
+  const o=configure(themes.parameter({layout}));
   for(const [key,val] of Object.entries(o))if(key in fields)set(key,dials[key]?Math.round(val*100):val);
   set('selectionMode','inherit');
   o.modules.forEach((v,i)=>set('module'+i,v));
@@ -64,7 +65,7 @@ function paint(canvas,o,m){
   canvas.width=w*scale;canvas.height=h*scale;
   canvas.style.aspectRatio=w+' / '+h;
   canvas.setAttribute('aria-label',pretty(o.layout)+' illustrative calendar preview');
-  paintCommands(canvas, render(o,m,w,h,scale), w, h, scale, original);
+  paintCommands(canvas, render(o,m,w,h,scale), w, h, scale, o.theme.tokens);
 }
 const simulation=new Set(['previewDate','previewTime','eventDensity','previewAccess']);
 const numeric=new Set(['startHour','endHour','intervalMinutes','progressWindowMinutes','upcomingHorizonDays','maximumAgendaRows']);
@@ -78,7 +79,7 @@ function update(){
   // An unset field inherits the source chosen in Scriptable. Explicit selected uses that profile's IDs.
   if(localSelection==='inherit')delete cfg.selectionMode;
   cfg.modules=Array.from({length:4},(_,i)=>e('module'+i).value);
-  const o=configure(cfg);
+  const o=configure(themes.parameter(cfg));
   const is=(...keys)=>keys.includes(o.layout);
   const mt=is('pocket','signature','mosaic','mosaic-mini','command','chronicle','orbit');
   const density=is('mosaic','mosaic-mini','chronicle');
@@ -114,14 +115,15 @@ function update(){
   const spec=layouts[o.layout];
   paint(preview,sample,modelFor(now,c,sample,source,spec));
   preview.style.setProperty('--display-width',o.family==='small'?'245px':o.family==='large'?'350px':'470px');
-  output.value=JSON.stringify({...cfg,startHour:o.startHour,endHour:o.endHour,modules:o.modules});
+  output.value=JSON.stringify({...themes.parameter(cfg),startHour:o.startHour,endHour:o.endHour,modules:o.modules});
   status.textContent='';
 }
-function reset(){defaults('signature',true);update();}
+function reset(){ themes.reset();defaults('signature',true);update();}
+const themes = themeControl(form, configure);
 form.addEventListener('submit',ev=>ev.preventDefault());
 form.addEventListener('input',ev=>{
   if(ev.target===e('layout'))defaults(e('layout').value,false);
-  if(ev.target===e('preset')){const a=presets[e('preset').value];set('glow',a.glow*100);set('brightness',a.brightness*100);}
+  if(ev.target===e('preset')){const a=themes.current().presets[e('preset').value];set('glow',a.glow*100);set('brightness',a.brightness*100);}
   update();
 });
 document.getElementById('reset').addEventListener('click',reset);

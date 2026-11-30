@@ -1,3 +1,4 @@
+const {themeInput,storedAppearance}=require('../../themes/resolver');
 const {validateEvent,validId}=require('./model');
 const {validateLibrary}=require('./store');
 const {parse}=require('./config');
@@ -158,7 +159,7 @@ async function editInstance(library){
     throw Error('Check instance ID and referenced IDs.');
   }
   replace(library.instances,id,{id,layout:layout||appearance.layout,eventId:eventId||undefined,groupId:groupId||undefined,
-    appearance,content:appearance.content,progress:appearance.progress,orbit:appearance.orbit,calendar:appearance.calendar,urgency:appearance.urgency});
+    appearance:storedAppearance(appearance,themeInput(appearance)),content:appearance.content,progress:appearance.progress,orbit:appearance.orbit,calendar:appearance.calendar,urgency:appearance.urgency});
   return true;
 }
 async function setup(store,zone){

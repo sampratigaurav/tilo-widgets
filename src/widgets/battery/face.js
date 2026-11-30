@@ -1,13 +1,21 @@
+const { renderFace } = require('../../rendering/overrides');
 const { drawing } = require('../../rendering/drawing');
 const { glyphs } = require('../../typography/glyphs');
-const { original } = require('./config');
+const { original: originalTokens } = require('./config');
 const { icons } = require('./icons');
-const { segmentFraction, ringActiveCount, matrixCells, needlePoint, stateColors } = require('./model');
+const { segmentFraction, ringActiveCount, matrixCells, needlePoint, batteryColors } = require('./model');
 
 const outlines = { instrument: '#555555', battery: '#777777' };
 const dash = ['000', '000', '000', '111', '000', '000', '000'];
 
 function renderBattery(o, m, width, height, density = 2) {
+  return renderFace('battery', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o, m, width, height, density = 2) {
+  const original = o.theme?.tokens ?? originalTokens;
+  const stateColors = batteryColors(o);
   const reserved = !m.available || o.showLastUpdated;
   const d = drawing({ ...o, color: m.color }, width, reserved ? height * 0.89 : height, density);
   const { rectangle, led, rule, physicalPixel } = d;
@@ -23,7 +31,7 @@ function renderBattery(o, m, width, height, density = 2) {
   const light = (value, x, y, w, size = 10, align = 'left', color = ink) => label(value, x, y, w, size, align, color);
   const status = (x, y, w, align = 'left') => {
     if (o.showStatus && m.available && !pure) label(m.status, x, y, w, 9, align,
-      o.colorMode === 'monochrome' ? original.white : m.color === original.white ? original.secondary : m.color);
+      o.colorMode === 'monochrome' ? original.white : m.color.toUpperCase() === original.white.toUpperCase() ? original.secondary : m.color);
   };
   const availableLabel = (text, x, y, w, size, align) => {
     if (m.available) label(text, x, y, w, size, align);

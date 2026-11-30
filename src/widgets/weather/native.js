@@ -45,6 +45,7 @@ async function run(defaultParameter) {
     widget.addText('Tilo Weather · Small or Medium').textColor = new Color(original.white);
   } else {
     const options = configure(args.widgetParameter || defaultParameter, family);
+    widget.backgroundColor = new Color(options.theme.tokens.background);
     const data = await getWeather(options, scriptableIO(), Date.now());
     const now = Date.now();
     const model = displayModel(data, options, now);
@@ -53,7 +54,7 @@ async function run(defaultParameter) {
     widget.refreshAfterDate = new Date(now + 15 * 60000);
     if (data.location) widget.url = 'https://open-meteo.com/';
     widget.addSpacer();
-    const image = widget.addImage(imageFor(renderWeather(options, model, w, h, Device.screenScale()), w, h));
+    const image = widget.addImage(imageFor(renderWeather(options, model, w, h, Device.screenScale()), w, h, options.theme.tokens));
     image.imageSize = new Size(w, h);
     image.applyFittingContentMode();
     image.centerAlignImage();

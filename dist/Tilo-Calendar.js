@@ -4,7 +4,7 @@ await (function () {
 const modules = {
 "widgets/calendar/native": function (module, require) {
 const { deviceSize,imageFor } = require("platform/scriptable/image");
-const { configure,layouts,original } = require("widgets/calendar/config");
+const { configure,read,accountId,layouts,original } = require("widgets/calendar/config");
 const { fetchCalendar } = require("widgets/calendar/provider");
 const { clock,modelFor,refreshDate } = require("widgets/calendar/engine");
 const { render } = require("widgets/calendar/face");
@@ -76,9 +76,9 @@ async function run(defaultParameter){
     widget.addText('Tilo Calendar · Small, Medium or Large').textColor=new Color(original.white);
   }else{
     const input=args.widgetParameter||defaultParameter;
-    const base=configure(input,family);
-    const prefs=store(base.profile);
+    const prefs=store(accountId(read(input).profile));
     const o=configure(input,family,prefs.read());
+    widget.backgroundColor = new Color(o.theme.tokens.background);
     if(config.runsInApp){
       const mode=await setup(prefs,o.profile);
       if(mode==='close'){Script.complete();return;}
@@ -97,7 +97,7 @@ async function run(defaultParameter){
     widget.refreshAfterDate=opts.demo?new Date(Date.now()+15*60000):refreshDate(now,c,model,source.status==='available'&&spec.access!=='none');
     if(!opts.demo&&(source.status==='available'||spec.access==='none'))widget.url='calshow:';
     widget.addSpacer();
-    const image=widget.addImage(imageFor(face,w,h));
+    const image=widget.addImage(imageFor(face,w,h,opts.theme.tokens));
     image.imageSize=new Size(w,h);image.applyFittingContentMode();image.centerAlignImage();
     widget.addSpacer();
     if(config.runsInApp){
@@ -194,6 +194,12 @@ const presets = {
   night: { glow: 0.15, brightness: 0.45 },
 };
 module.exports = { original, editions, presets };
+
+// Keep legacy exports available as compatibility defaults for callers without resolved options.
+module.exports.definition = {
+  schemaVersion: 1, id: 'original', label: 'Original',
+  tokens: original, editions, presets, typography: { labelFont: 'mono' },
+};
 },
 "rendering/frames": function (module, require) {
 const reference = { small: [158, 158], medium: [338, 158] };
@@ -201,6 +207,8 @@ const reference = { small: [158, 158], medium: [338, 158] };
 module.exports = { reference };
 },
 "widgets/calendar/config": function (module, require) {
+const { resolveTheme } = require("themes/resolver");
+const { owns: hasTheme } = require("themes/contract");
 const { original, editions, presets } = require("themes/original");
 const reference = { small:[158,158],medium:[338,158],large:[338,354] };
 const defaults = { small:'date',medium:'signature',large:'command' };
@@ -228,8 +236,10 @@ function read(input) {
   if (own(layouts,param)) return {layout:param};
   try { return asObject(JSON.parse(param)); } catch { return {}; }
 }
-function configure(input, family, saved = {}) {
+function configure(input, family, saved = {}, catalog) {
   const p=read(input);
+  const theme = resolveTheme(hasTheme(p, 'theme') ? p.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const raw={...asObject(p.appearance),...asObject(p.matrix),...asObject(p.calendar),...asObject(p.events),
     ...asObject(p.schedule),...asObject(p.countdown),...asObject(p.orbit),...asObject(p.analytics),
     ...asObject(p.privacy),...asObject(p.content),...p};
@@ -251,11 +261,11 @@ function configure(input, family, saved = {}) {
   const end=int(raw.endHour,start+1,24,Math.max(start+1,20));
   const dayFormat=pick(raw.timeFormat,['24-hour','12-hour','24h','12h'],'24-hour');
   const modules=Array.isArray(raw.modules)?raw.modules.filter(key=>own(metricNames,key)):[];
-  return {
+  return {themeId:theme.id,theme,
     layout,family,referenceSize:reference[family],profile:accountId(p.profile),
     palette,preset,color:editions[palette],glow:decimal(raw.glow ?? raw.glowIntensity,0,1,presets[preset].glow),
     brightness:decimal(raw.brightness,0.2,1,presets[preset].brightness),
-    roundness:decimal(raw.roundness ?? raw.cornerRadiusRatio,0,0.5,0.15),
+    roundness:decimal(raw.roundness ?? raw.cornerRadiusRatio,0,0.5,tokens.roundness),
     timezone:typeof raw.timezone==='string'?raw.timezone.trim().slice(0,90)||'device':'device',
     locale:typeof raw.locale==='string'?raw.locale.trim().slice(0,50)||'system':'system',
     weekStart:pick(raw.weekStart,['sunday','monday'],['week-mini','weekline','rhythm','observatory'].includes(layout)?'monday':'sunday'),
@@ -286,6 +296,151 @@ function configure(input, family, saved = {}) {
   };
 }
 module.exports={ configure,read,layouts,reference,original,editions,presets,metricNames,accountId };
+},
+"themes/resolver": function (module, require) {
+const { owns, idSyntax } = require("themes/contract");
+const { registry } = require("themes/registry");
+
+function resolveTheme(value, catalog = registry) {
+  const id = typeof value === 'string' ? value.trim() : '';
+  return (idSyntax(id) ? catalog.get(id) : undefined) ?? catalog.get('original');
+}
+function themeInput(parameter, savedAppearance) {
+  if (owns(parameter,'theme')) return {present:true,value:parameter.theme};
+  if (owns(parameter,'appearance') && owns(parameter.appearance,'theme')) return {present:true,value:parameter.appearance.theme};
+  if (owns(savedAppearance,'theme')) return {present:true,value:savedAppearance.theme};
+  return {present:false};
+}
+function storedAppearance(appearance, selection, catalog) {
+  const {theme:ignored,...result} = appearance ?? {};
+  const theme = resolveTheme(selection.value,catalog);
+  if (selection.present && theme.id !== 'original') result.theme = theme.id;
+  return result;
+}
+module.exports = {resolveTheme, themeInput, storedAppearance};
+},
+"themes/contract": function (module, require) {
+const layoutSlugs = require("themes/layouts");
+
+const owns = (object, key) => object != null && Object.prototype.hasOwnProperty.call(object, key);
+const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const idSyntax = value => typeof value === 'string' && value.length <= 32 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+const ranges = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+const fields = ['schemaVersion', 'id', 'label', 'tokens', 'editions', 'presets', 'typography'];
+const tokenColors = ['background', 'white', 'inactive', 'secondary', 'divider', 'dim'];
+const editionIds = ['white', 'lavender', 'ice-blue', 'phosphor', 'amber', 'crimson'];
+const presetIds = ['classic', 'soft-glow', 'neon', 'night'];
+
+function object(value, label, required, optional = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      ![null, Object.prototype].includes(Object.getPrototypeOf(value))) {
+    throw new TypeError('Invalid theme ' + label);
+  }
+  for (const key of Reflect.ownKeys(value)) {
+    if (![...required, ...optional].includes(key) || !owns(Object.getOwnPropertyDescriptor(value, key), 'value')) {
+      throw new TypeError('Unknown or non-data theme field in ' + label + ': ' + String(key));
+    }
+  }
+  for (const key of required) {
+    if (!owns(value, key)) throw new TypeError('Missing theme ' + label + '.' + key);
+  }
+}
+function checkedMap(value, label, keys, check, copyValue = entry => entry) {
+  object(value, label, keys);
+  const copy = Object.create(null);
+  for (const key of keys) {
+    if (!check(value[key])) throw new TypeError('Invalid theme ' + label + '.' + key);
+    copy[key] = copyValue(value[key]);
+  }
+  return Object.freeze(copy);
+}
+
+const frozenOverride = implementation => Object.freeze(context => implementation(context));
+
+function validateTheme(definition) {
+  object(definition, 'definition', fields, ['components','layouts']);
+  const {schemaVersion, id, label, tokens, editions, presets, typography} = definition;
+  if (schemaVersion !== 1 || !idSyntax(id) || typeof label !== 'string' || !label.trim()) {
+    throw new TypeError('Invalid theme version, ID or label');
+  }
+  object(tokens, 'tokens', [...tokenColors, 'gap', 'roundness', 'segments']);
+  const colors = checkedMap(Object.fromEntries(tokenColors.map(key => [key, tokens[key]])), 'tokens', tokenColors, hex);
+  if (!ranges(tokens.gap, 0, 1) || !ranges(tokens.roundness, 0, .5) ||
+      !Number.isInteger(tokens.segments) || !ranges(tokens.segments, 12, 120)) {
+    throw new TypeError('Invalid theme geometry');
+  }
+  object(presets, 'presets', presetIds);
+  const fixedPresets = Object.fromEntries(presetIds.map(key => {
+    const p = presets[key];
+    object(p, 'preset ' + key, ['glow','brightness']);
+    if (!ranges(p.glow, 0, 1) || !ranges(p.brightness, .2, 1)) throw new TypeError('Invalid theme preset ' + key);
+    return [key, Object.freeze({glow:p.glow, brightness:p.brightness})];
+  }));
+  object(typography, 'typography', ['labelFont']);
+  if (!['mono','system'].includes(typography.labelFont)) throw new TypeError('Invalid theme label font');
+
+  const components = Object.create(null), layouts = Object.create(null);
+  if (owns(definition, 'components')) {
+    object(definition.components, 'components', [], ['led']);
+    if (owns(definition.components, 'led')) {
+      if (typeof definition.components.led !== 'function') throw new TypeError('Invalid LED override');
+      components.led = frozenOverride(definition.components.led);
+    }
+  }
+  if (owns(definition, 'layouts')) {
+    object(definition.layouts, 'layouts', [], Object.keys(layoutSlugs));
+    for (const category of Object.keys(definition.layouts)) {
+      const overrides = definition.layouts[category];
+      const allowed = layoutSlugs[category].filter(slug => category !== 'github' || slug !== 'repository-hub');
+      object(overrides, 'layouts.' + category, [], allowed);
+      layouts[category] = checkedMap(overrides, 'layouts.' + category, Object.keys(overrides), value => typeof value === 'function', frozenOverride);
+    }
+  }
+  return Object.freeze({
+    schemaVersion, id, label:label.trim(),
+    tokens:Object.freeze({...colors, gap:tokens.gap, roundness:tokens.roundness, segments:tokens.segments}),
+    editions:checkedMap(editions, 'editions', editionIds, hex), presets:Object.freeze(fixedPresets),
+    typography:Object.freeze({labelFont:typography.labelFont}),
+    components:Object.freeze(components), layouts:Object.freeze(layouts),
+  });
+}
+module.exports = {validateTheme, owns, hex, idSyntax};
+},
+"themes/layouts": function (module, require) {
+// Static override allowlist. The compatibility test checks it against the layout registries.
+module.exports = Object.freeze({
+  clock: Object.freeze(["signature", "orbit", "timeline", "dual", "stack", "compact", "orbit-mini", "modular"]),
+  weather: Object.freeze(["atmos", "forecast", "thermal", "rain-radar", "solstice", "observatory", "atmos-mini", "sky", "rain-gauge", "horizon"]),
+  year: Object.freeze(["epoch", "odyssey", "almanac", "meridian", "chronicle", "hourglass", "epoch-mini", "orbit-year", "percent", "countdown", "chapters", "sand"]),
+  battery: Object.freeze(["power", "reactor", "cell", "voltage", "dynamo", "reserve", "power-mini", "core", "cell-mini", "cartridge", "bolt", "stack"]),
+  github: Object.freeze(["commit", "streak", "pulse", "terminal-core", "orbit-code", "repository", "signal", "observatory", "chronicle", "command-center", "atlas", "repository-hub", "discipline"]),
+  calendar: Object.freeze(["date", "pocket", "mosaic-mini", "next", "week-mini", "load-mini", "signature", "agenda", "timeline", "mosaic", "weekline", "horizon", "command", "planner", "chronicle", "rhythm", "orbit", "observatory"]),
+  day: Object.freeze(["continuum", "meridian", "hourglass", "horizon", "duality", "awake", "grid-144", "pulse", "percent", "orbit-mini", "mosaic-mini", "remaining", "sand", "awake-mini", "stack", "quadrant"]),
+  moon: Object.freeze(["luna", "orbital", "phases", "terminator", "selene", "eclipse", "lunation", "observatory", "luna-mini", "crescent", "orbit-mini", "phase-mini", "full-moon", "lunar-age", "halo", "monolith"]),
+  countdown: Object.freeze(["epoch", "journey", "orbit", "hourglass", "chronos", "horizon", "milestone", "timeline", "since", "duality", "days", "orbit-mini", "mosaic", "sand", "moment", "since-mini", "stack", "deadline", "observatory", "atlas", "calendar", "command-center", "chronicle", "momentum"]),
+  life: Object.freeze(["age", "years-mini", "orbit-mini", "days-lived", "weeks-lived", "chapter", "birthday", "mosaic", "decade-mini", "moment", "existence", "years", "months", "decades", "orbit", "journey", "perspective", "birthdays", "chapters", "continuum", "now", "duality", "life-calendar", "atlas", "century", "chronicle", "decades-dashboard", "eternity", "seasons", "reflection"]),
+});
+},
+"themes/registry": function (module, require) {
+const { validateTheme } = require("themes/contract");
+const { definition } = require("themes/original");
+
+function createRegistry(definitions) {
+  if (!Array.isArray(definitions)) throw new TypeError('Expected static theme definitions');
+  const themes = new Map();
+  for (const value of definitions) {
+    const theme = validateTheme(value);
+    if (themes.has(theme.id)) throw new TypeError('Duplicate theme ' + theme.id);
+    themes.set(theme.id, theme);
+  }
+  const original = themes.get('original');
+  if (!original) throw new TypeError('Missing Original theme');
+  const ordered = Object.freeze([original, ...[...themes.values()].filter(theme => theme !== original)]);
+  return Object.freeze({get:id => themes.get(id), list:() => ordered});
+}
+
+const registry = createRegistry([definition]);
+module.exports = {createRegistry, registry};
 },
 "widgets/calendar/provider": function (module, require) {
 const { monthGrid, day, overlaps } = require("widgets/calendar/engine");
@@ -655,11 +810,12 @@ function clock(options, systemLocale) {
 module.exports = { clock, dateCode };
 },
 "widgets/calendar/face": function (module, require) {
+const { renderFace } = require("rendering/overrides");
 const { drawing } = require("rendering/drawing");
 const { calendar } = require("core/year-calendar");
 
 const { glyphs } = require("typography/glyphs");
-const { original,metricNames } = require("widgets/calendar/config");
+const { original: originalTokens,metricNames } = require("widgets/calendar/config");
 const { occupied,overlaps,placeTracks,duration,day,minute,clamp } = require("widgets/calendar/engine");
 const { icons } = require("widgets/calendar/icons");
 
@@ -671,6 +827,12 @@ const placeholder='—';
 const dash=['000','000','000','111','000','000','000'];
 
 function render(o,m,width,height,density=2){
+  return renderFace('calendar', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2){
+  const original = o.theme?.tokens ?? originalTokens;
   const [W,H]=o.referenceSize;
   const warning=(m.spec.access==='required' || (m.spec.access==='optional' && o.selectionMode!=='none') || o.layout==='command')&&!m.data
     ? unavailable[m.source.status] : m.source.rejected?'PARTIAL CALENDAR DATA':'';
@@ -773,7 +935,7 @@ function render(o,m,width,height,density=2){
       if(numeric){
         const label=civil(cell.date,{day:'numeric'});
         text(label,px,py+Math.max(0,(dy-(large?18:12))/2)-1,dx,large?15:10,'center',
-          today||level>=3&&!future?'#000000':!cell.inside||weekend&&o.weekendStyle==='dim'?'#888888':o.color);
+          today||level>=3&&!future?original.background:!cell.inside||weekend&&o.weekendStyle==='dim'?original.secondary:o.color);
       }
       if(dots){
         const dw=large?8:4;
@@ -793,7 +955,7 @@ function render(o,m,width,height,density=2){
       const today=entry.date===m.today&&o.highlightToday;
       text(civil(entry.date,{weekday:'narrow'}),xx,y,step,8,'center');
       rectangle(xx+2,y+16,step-4,tileHeight,today?todayColor:'#101010',1,4);
-      light(civil(entry.date,{day:'numeric'}),xx,y+19,step,segments?20:11,'center',today?'#000000':o.color);
+      light(civil(entry.date,{day:'numeric'}),xx,y+19,step,segments?20:11,'center',today?original.background:o.color);
       if(!o.showEventIndicators||!m.data)return;
       if(segments){
         const sx=(step-5)/5;
@@ -1074,7 +1236,7 @@ function render(o,m,width,height,density=2){
       };
       o.modules.forEach((metric,i)=>{
         const x=20+(i%2)*153,y=39+Math.floor(i/2)*66;
-        outline(x,y,145,57,'#292929',0.65,6);
+        outline(x,y,145,57,original.divider,0.65,6);
         rectangle(x+1,y+1,143,55,'#101010',1,5);
         text(metricNames[metric],x+9,y+8,127,8);
         light(vals[metric],x+9,y+24,127,21);
@@ -1105,11 +1267,63 @@ function render(o,m,width,height,density=2){
 }
 module.exports={render};
 },
-"rendering/drawing": function (module, require) {
-const { original } = require("themes/original");
+"rendering/overrides": function (module, require) {
+const { hex } = require("themes/contract");
 const { reference } = require("rendering/frames");
 
-function drawing(options, width, height, density, theme = original) {
+// Snapshot only when an override is active. Functions are trusted static code and remain callable.
+function readOnly(value, seen = new WeakMap()) {
+  if (!value || typeof value !== 'object') return value;
+  if (seen.has(value)) return seen.get(value);
+  if (value instanceof Date) {
+    const date = new Date(value.getTime());
+    return new Proxy(date, {
+      set: () => false,
+      defineProperty: () => false,
+      deleteProperty: () => false,
+      get(target,key) {
+        const item = Reflect.get(target,key);
+        if (typeof item !== 'function') return item;
+        if (typeof key === 'string' && key.startsWith('set')) {
+          return () => { throw new TypeError('Read-only date'); };
+        }
+        return item.bind(target);
+      },
+    });
+  }
+  const copy = Array.isArray(value) ? [] : Object.create(null);
+  seen.set(value,copy);
+  for (const key of Object.keys(value)) copy[key] = readOnly(value[key],seen);
+  return Object.freeze(copy);
+}
+
+function validCommand(command) {
+  if (!command || !['rect','text'].includes(command.type) || !hex(command.color) ||
+      ![command.x,command.y,command.w,command.h].every(Number.isFinite) || command.w <= 0 || command.h <= 0) return false;
+  if (command.type === 'rect') return Number.isFinite(command.alpha) && command.alpha >= 0 && command.alpha <= 1 &&
+    Number.isFinite(command.radius) && command.radius >= 0;
+  return typeof command.text === 'string' && Number.isFinite(command.size) && command.size > 0 &&
+    ['left','center','right'].includes(command.align) && [undefined,'mono','system'].includes(command.font);
+}
+
+function renderFace(category, options, model, width, height, density, renderDefault) {
+  const override = options.theme?.layouts[category]?.[options.layout];
+  if (!override) return renderDefault();
+  const [logicalWidth,logicalHeight] = options.referenceSize ?? reference[options.family];
+  const frame = Object.freeze({width:logicalWidth,height:logicalHeight,outputWidth:width,outputHeight:height,density});
+  const commands = override(Object.freeze({options:readOnly(options),model:readOnly(model),frame,renderDefault}));
+  if (!Array.isArray(commands) || !Array.from(commands).every(validCommand)) throw new TypeError('Invalid layout override commands');
+  return commands;
+}
+module.exports = {renderFace, readOnly};
+},
+"rendering/drawing": function (module, require) {
+const { original } = require("themes/original");
+const { hex } = require("themes/contract");
+const { readOnly } = require("rendering/overrides");
+const { reference } = require("rendering/frames");
+
+function drawing(options, width, height, density, theme = options.theme?.tokens ?? original) {
   const [refWidth, refHeight] = options.referenceSize || reference[options.family];
   const scale = Math.min(width / refWidth, height / refHeight);
   const originX = (width - refWidth * scale) / 2;
@@ -1132,7 +1346,7 @@ function drawing(options, width, height, density, theme = original) {
     });
   }
 
-  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+  function emitLED(x, y, w, h, intensity, radius, color, glow) {
     if (intensity === 0) {
       if (options.showInactivePixels) shape(inactive, x, y, w, h, theme.inactive, 1, radius);
       return;
@@ -1148,12 +1362,36 @@ function drawing(options, width, height, density, theme = original) {
     shape(cores, x, y, w, h, color, brightness, radius);
   }
 
+  const override = options.theme?.components.led;
+  const optionView = override ? readOnly(options) : null;
+  function led(x, y, w, h, intensity, radius = options.roundness * Math.min(w, h), color = options.color, glow = options.glow) {
+    if (!override) { emitLED(x,y,w,h,intensity,radius,color,glow); return; }
+    let visual;
+    let calls = 0;
+    const emitDefault = (patch = {}) => {
+      if (++calls !== 1) throw new TypeError('LED emitDefault must be called exactly once');
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || ![Object.prototype,null].includes(Object.getPrototypeOf(patch)) ||
+          Reflect.ownKeys(patch).some(key => !['color','glow','radius'].includes(key))) {
+        throw new TypeError('Invalid LED visual patch');
+      }
+      const {color:ink=color,glow:strength=glow,radius:corner=radius} = patch;
+      if (!hex(ink) || !Number.isFinite(strength) || strength < 0 || strength > 1 ||
+          !Number.isFinite(corner) || corner < 0 || ('radius' in patch && corner > Math.min(w,h)/2)) {
+        throw new TypeError('Invalid LED visual patch');
+      }
+      visual = [corner,ink,strength];
+    };
+    override(Object.freeze({x,y,w,h,intensity,radius,color,glow,options:optionView,tokens:theme,emitDefault}));
+    if (calls !== 1 || !visual) throw new TypeError('LED emitDefault must be called exactly once with a valid patch');
+    emitLED(x,y,w,h,intensity,...visual);
+  }
+
   function label(text, x, y, w, size = 8, align = 'left', color = theme.secondary, fontStyle) {
     if (!text) return;
     const font = Math.min(size, w / (text.length * 0.63));
     overlays.push({
       type: 'text', text, x: originX + x * scale, y: originY + y * scale,
-      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle,
+      w: w * scale, h: font * 1.45 * scale, size: font * scale, align, color, font: fontStyle ?? (options.theme?.id === 'original' ? undefined : options.theme?.typography.labelFont),
     });
   }
 

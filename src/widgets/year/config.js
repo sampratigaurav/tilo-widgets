@@ -1,3 +1,5 @@
+const { resolveTheme } = require('../../themes/resolver');
+const { owns: hasTheme } = require('../../themes/contract');
 const { original, editions, presets } = require('../../themes/original');
 const { reference } = require('../../rendering/frames');
 const layouts = {
@@ -18,7 +20,7 @@ const defaults = { medium: 'epoch', small: 'epoch-mini' };
 const owns = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 const record = value => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 
-function configure(input, widgetFamily) {
+function configure(input, widgetFamily, catalog) {
   let raw = input;
   if (typeof input === 'string') {
     const text = input.trim();
@@ -28,6 +30,8 @@ function configure(input, widgetFamily) {
     }
   }
   const inputOptions = record(raw);
+  const theme = resolveTheme(hasTheme(inputOptions, 'theme') ? inputOptions.theme : undefined, catalog);
+  const { editions, presets, tokens } = theme;
   const sections = {
     calendar: { timezone: 'timezone', weekStart: 'weekStart' },
     progress: { percentagePrecision: 'percentagePrecision', heroPrecision: 'heroPrecision', remainingMode: 'remainingMode' },
@@ -66,7 +70,7 @@ function configure(input, widgetFamily) {
   const flag = (key, fallback = true) => typeof value[key] === 'boolean' ? value[key] : fallback;
   const hex = color => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color);
 
-  return {
+  return {themeId:theme.id,theme,
     layout, family, preset, edition,
     color: hex(value.color) ? value.color.toUpperCase() : editions[edition],
     todayColor: hex(value.todayColor) ? value.todayColor.toUpperCase() : null,
@@ -80,7 +84,7 @@ function configure(input, widgetFamily) {
     heroPrecision: pick(value.heroPrecision, [0, 1, 2], 0),
     glow: clamp(value.glow, presets[preset].glow, 0, 1),
     brightness: clamp(value.brightness, presets[preset].brightness, 0.2, 1),
-    roundness: clamp(value.roundness, original.roundness, 0, 0.5),
+    roundness: clamp(value.roundness, tokens.roundness, 0, 0.5),
     showInactivePixels: flag('showInactivePixels'), reduceDenseGridGlow: flag('reduceDenseGridGlow'),
     showHeader: flag('showHeader'), showFooter: flag('showFooter'), showYear: flag('showYear'),
     showDayNumber: flag('showDayNumber'), showPercentage: flag('showPercentage'),

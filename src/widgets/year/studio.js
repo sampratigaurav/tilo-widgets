@@ -1,3 +1,4 @@
+const { themeControl } = require('../../platform/browser/theme-control');
 const { paintCommands } = require('../../platform/browser/canvas');
 const { configure, layouts, editions, presets, reference, original } = require('./config');
 const { calendar } = require('../../core/year-calendar');
@@ -63,10 +64,10 @@ function set(key, value) {
   else input.value = value;
 }
 function applyDefaults(layout, reset) {
-  const cfg = configure(layout);
+  const cfg = configure(themes.parameter({layout}));
   for (const [key, val] of Object.entries(cfg)) {
     if (!(key in fields) || (!reset && key === 'timezone')) continue;
-    set(key, ranges[key] ? Math.round(val * 100) : val);
+    set(key, ranges[key] ? val * 100 : val);
   }
   if (reset) set('previewDate', '2026-11-29');
 }
@@ -78,7 +79,7 @@ function paint(canvas, options, model) {
   canvas.height = h * density;
   canvas.style.aspectRatio = w + ' / ' + h;
   canvas.setAttribute('aria-label', pretty(options.layout) + ' year preview');
-  paintCommands(canvas, renderYear(options, model, w, h, density), w, h, density, original);
+  paintCommands(canvas, renderYear(options, model, w, h, density), w, h, density, options.theme.tokens);
 }
 
 function update() {
@@ -88,7 +89,7 @@ function update() {
     cfg[key] = input.type === 'checkbox' ? input.checked : ranges[key] ? Number(input.value) / 100 :
       key.endsWith('Precision') ? Number(input.value) : input.value;
   }
-  const options = configure(cfg);
+  const options = configure(themes.parameter(cfg));
   const layout = cfg.layout;
   const is = (...names) => names.includes(layout);
   const days = is('epoch', 'epoch-mini', 'odyssey', 'orbit-year', 'almanac', 'chronicle');
@@ -123,16 +124,17 @@ function update() {
   }
   preview.style.setProperty('--display-width', options.family === 'medium' ? '470px' : '253px');
   paint(preview, options, model);
-  output.value = JSON.stringify(cfg);
+  output.value = JSON.stringify(themes.parameter(cfg));
   status.textContent = '';
 }
 
-function reset() { applyDefaults('epoch', true); update(); }
+function reset() { themes.reset(); applyDefaults('epoch', true); update(); }
+const themes = themeControl(form, configure);
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', event => {
   if (event.target === entry('layout')) applyDefaults(entry('layout').value, false);
   if (event.target === entry('preset')) {
-    const preset = presets[entry('preset').value];
+    const preset = themes.current().presets[entry('preset').value];
     set('glow', preset.glow * 100);
     set('brightness', preset.brightness * 100);
   }

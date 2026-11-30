@@ -1,3 +1,4 @@
+const { themeInput, resolveTheme } = require('../../themes/resolver');
 const { original, editions, presets } = require('../../themes/original');
 const {traversal}=require('../../components/matrix');
 const registry=require('./registry');
@@ -16,11 +17,17 @@ function parse(parameter){
     return p&&typeof p==='object'&&!Array.isArray(p)?p:{setupError:true};
   } catch { return {setupError:true}; }
 }
-function configure(parameter,family,event){
-  const p=parse(parameter);
+function layoutFor(p,family){
   const requested=typeof p.layout==='string'?p.layout:p.layout?.selected;
   const familyKey=owns(defaultLayout,family)?family:owns(registry,requested)?registry[requested].family:'medium';
   const layout=owns(registry,requested)&&registry[requested].family===familyKey?requested:defaultLayout[familyKey];
+  return {layout,family:familyKey};
+}
+function configure(parameter,family,event, catalog, resolvedTheme){
+  const p=parse(parameter);
+  const theme = resolvedTheme ?? resolveTheme(themeInput(p).value, catalog);
+  const { editions, presets, tokens } = theme;
+  const {layout,family:familyKey}=layoutFor(p,family);
   const spec=registry[layout];
   const a={...p.appearance,...p.content,...p.progress,...p.matrix,...p};
   const pick=(value,values,fallback)=>values.includes(value)?value:fallback;
@@ -34,10 +41,10 @@ function configure(parameter,family,event){
       return (locale.getWeekInfo?.()??locale.weekInfo)?.firstDay%7 || ((locale.getWeekInfo?.()??locale.weekInfo)?.firstDay===7?0:1);
     }catch{return 1;}
   };
-  return {layout,spec,family:familyKey,referenceSize:reference[familyKey],setupError:p.setupError===true,
+  return {themeId:theme.id,theme,layout,spec,family:familyKey,referenceSize:reference[familyKey],setupError:p.setupError===true,
     eventId:p.eventId,groupId:p.groupId,instanceId:p.instanceId,demo:p.demo===true,
     palette,preset,color:editions[palette],glow:num(a.glow??a.glowIntensity,0,1,presets[preset].glow),
-    brightness:num(a.brightness,0.2,1,presets[preset].brightness),roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,0.15),
+    brightness:num(a.brightness,0.2,1,presets[preset].brightness),roundness:num(a.roundness??a.cornerRadiusRatio,0,0.5,tokens.roundness),
     direction:pick(a.direction,['elapsed','remaining'],'elapsed'),fillDirection:pick(a.fillDirection,traversal,'horizontal'),
     orbitDirection:pick(a.orbitDirection??p.orbit?.direction,['clockwise','counterclockwise'],'clockwise'),
     showCurrentPosition:flag(a.showCurrentPosition??p.orbit?.showCurrentPosition),fractionalFill:flag(a.fractionalFill),
@@ -52,4 +59,4 @@ function configure(parameter,family,event){
     dateTimeFormat:pick(a.timeFormat,['12h','24h','system'],'system'),
     sortMode:pick(a.sortMode,['upcoming-first','manual'],'upcoming-first')};
 }
-module.exports={parse,configure,registry,original,editions,presets,reference,traversal};
+module.exports={parse,layoutFor,configure,registry,original,editions,presets,reference,traversal};

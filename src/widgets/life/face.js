@@ -1,3 +1,4 @@
+const { renderFace } = require('../../rendering/overrides');
 const {drawing}=require('../../rendering/drawing');
 const {glyphs}=require('../../typography/glyphs');
 const {order}=require('../../components/matrix');
@@ -5,7 +6,7 @@ const {ringCells,ringPoint,rankFill}=require('../../components/radial');
 const {civilParts,DAY}=require('../../core/civil-time');
 const {horizonFor,intervalState,intervalIndex,groupMilestones,timelineRows}=require('./model');
 const {calendarGeometry,useGrouped}=require('./calendar');
-const {original,present,memory,future}=require('./config');
+const {original: originalTokens,present,memory,future}=require('./config');
 const icons=require('./icons');
 
 const panel='#101010', insetFor={small:14,medium:18,large:20};
@@ -15,11 +16,17 @@ const count=value=>Number.isFinite(value)?value.toLocaleString('en-US'):'—';
 const percentage=part=>(part*100).toFixed(2)+'%';
 
 function render(o,m,width,height,density=2){
+  return renderFace('life', o, m, width, height, density,
+    () => renderDefault(o, m, width, height, density));
+}
+
+function renderDefault(o,m,width,height,density=2){
+  const original = o.theme?.tokens ?? originalTokens;
   const [W,H]=o.referenceSize, inset=insetFor[o.family], spec=o.spec;
   const d=drawing(o,width,height,density), base=drawing(o,width,height,density);
   const head=o.showHeader&&!o.pureDisplay,foot=o.showFooter&&!o.pureDisplay;
   const scale=Math.min(width/W,height/H);
-  const marker=o.color===present?original.white:present;
+  const marker=o.color.toUpperCase()===present?original.white:present;
   const title=o.layout==='decades-dashboard'?'DECADES':o.layout.replace(/-/g,' ').toUpperCase();
   const text=(v,x,y,w,font=8,align='left',color=original.secondary)=>d.label(valueText(v),x,y,w,font,align,color);
   const hero=(v,x,y,w,font=26,align='left',color=o.color)=>text(v,x,y,w,font,align,color);
@@ -82,7 +89,7 @@ function render(o,m,width,height,density=2){
     if(status==='future'&&o.showFutureIntervals)pixel(x,y,w,h,0);
     if(status==='current'){
       if(o.showCurrentInterval){
-        if(o.color===present)frame(x,y,w,h,marker);
+        if(o.color.toUpperCase()===present)frame(x,y,w,h,marker);
         else pixel(x,y,w,h,1,marker,.65);
       }else if(o.showFutureIntervals)pixel(x,y,w,h,0);
     }
@@ -127,7 +134,7 @@ function render(o,m,width,height,density=2){
     if(showMarker&&o.showCurrentInterval&&progress<1){
       const point=ringPoint(progress,'clockwise');
       const x=cx+point.x*r,y=cy+point.y*r;
-      if(o.color===present)frame(x-s*.65,y-s*.65,s*1.3,s*1.3,marker);
+      if(o.color.toUpperCase()===present)frame(x-s*.65,y-s*.65,s*1.3,s*1.3,marker);
       else rect(x-s*.55,y-s*.55,s*1.1,s*1.1,marker,s*.55);
     }
   }
