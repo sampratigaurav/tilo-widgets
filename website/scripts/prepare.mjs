@@ -157,11 +157,20 @@ try {
   }
   if (meta.layouts.length !== 159 || new Set(meta.layouts.map((row) => row.route)).size !== 159)
     throw new Error('Expected 159 unique layouts.');
-  const browser = await chromium.launch({
+  let launchOptions = {
     headless: true,
     executablePath: process.env.CHROME_BIN || undefined,
     args: ['--disable-background-networking'],
-  });
+  };
+  if (!process.env.CHROME_BIN && process.env.VERCEL) {
+    const sparticuz = (await import('@sparticuz/chromium')).default;
+    launchOptions = {
+      headless: true,
+      executablePath: await sparticuz.executablePath(),
+      args: [...sparticuz.args, '--disable-background-networking'],
+    };
+  }
+  const browser = await chromium.launch(launchOptions);
   try {
     const page = await browser.newPage({ locale: 'en-GB', timezoneId: 'UTC', offline: true });
     page.on('request', (request) => {
