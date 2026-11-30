@@ -1,5 +1,5 @@
 {
-  "installCommand": "npm ci --prefix website",
+  "installCommand": "npm ci --prefix website && npm exec --prefix website -- playwright install chromium",
   "buildCommand": "npm run build --prefix website",
   "outputDirectory": "website/dist"
 }
