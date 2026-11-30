@@ -1128,9 +1128,11 @@ function render(o,m,width,height,density=2){
     orbit(){
       if(head)text('CALENDAR / MONTHLY ORBIT',20,14,298);
       const cx=169,cy=177,r=o.pureDisplay?129:123;
+      // Stabilize trigonometric coordinates before snapping LED edges or positioning labels.
+      const stable = value => Number(value.toFixed(12));
       m.monthly.forEach((entry,i)=>{
         const a=2*Math.PI*i/m.grid.length-Math.PI/2;
-        const rx=Math.cos(a),ry=Math.sin(a);
+        const rx=stable(Math.cos(a)),ry=stable(Math.sin(a));
         const x=cx+r*rx,y=cy+r*ry,current=entry.date===m.today&&o.highlightToday;
         if(current)rectangle(x-7.5,y-7.5,15,15,todayColor,1,2.2);
         else pulse(x-7.5,y-7.5,15,15,entry.date<m.today?1:0,o.color,0.35);
