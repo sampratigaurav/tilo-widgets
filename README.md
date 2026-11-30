@@ -43,6 +43,10 @@ Stage 3.7 adds sixteen Small and Medium layouts for full-day and personal-window
 
 Stage 3.8 adds sixteen Small and Medium lunar layouts with offline astronomy. Install the [standalone Original Moon script](dist/Tilo-Moon.js), open the [offline Moon Studio](dist/Moon-Studio.html), or read the [Original Moon guide](docs/original-moon.md).
 
+## Original Countdown
+
+Stage 3.9 adds 24 Small, Medium and Large layouts with local events, recurrence, groups and manual milestones. Install the [standalone Original Countdown script](dist/Tilo-Countdown.js), open the [offline Countdown Studio](dist/Countdown-Studio.html), or read the [Original Countdown guide](docs/original-countdown.md).
+
 ## Install on iPhone
 
 1. Install Scriptable from the App Store. Open the linked script above and copy its entire contents. On a local checkout, open the matching file in `dist/`.
