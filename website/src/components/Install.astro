@@ -106,14 +106,33 @@ const steps = [
           </div>
         </>
       ) : (
-        <div class="grid" style="margin-top:24px">
-          {catalog.categories.map((c) => (
-            <a class="card" href={link('install/' + c.key + '/')}>
-              <h3>{c.label}</h3>
-              <small>{c.count} layouts</small>
-            </a>
-          ))}
-        </div>
+        <>
+          <div class="feature stack" style="margin-top:24px">
+            <p class="eyebrow">Recommended · One-tap installer</p>
+            <h2 style="font-size:1.35rem">Tilo Manager for Scriptable</h2>
+            <p>
+              Install or update all 10 Original widgets directly inside Scriptable instead of copying each file by hand.
+            </p>
+            <div class="actions">
+              <a
+                class="button primary"
+                href="https://raw.githubusercontent.com/sampratigaurav/tilo-widgets/main/dist/Tilo-Manager.js"
+                target="_blank"
+                rel="noopener"
+              >
+                Get Tilo-Manager.js
+              </a>
+            </div>
+          </div>
+          <div class="grid" style="margin-top:24px">
+            {catalog.categories.map((c) => (
+              <a class="card" href={link('install/' + c.key + '/')}>
+                <h3>{c.label}</h3>
+                <small>{c.count} layouts</small>
+              </a>
+            ))}
+          </div>
+        </>
       )
     }
     <div class="section" id="installation-steps" data-wizard>

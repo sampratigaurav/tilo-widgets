@@ -253,7 +253,18 @@ export async function wireStudio(root: HTMLElement) {
       }
     } catch {}
   }
-  if (q.has('category') || q.has('layout') || q.has('family') || q.has('theme')) {
+  const hashPreset = location.hash.startsWith('#preset=') ? location.hash.slice('#preset='.length) : '';
+  if (hashPreset) {
+    try {
+      const d = importDesign(decodeURIComponent(hashPreset));
+      row = d.row;
+      edited = d.edits;
+      explicitTheme = d.theme;
+      message = 'Shared preset loaded.';
+    } catch {
+      restoreDraft();
+    }
+  } else if (q.has('category') || q.has('layout') || q.has('family') || q.has('theme')) {
     const c = get(q.get('category') ?? 'clock') ?? get('clock')!;
     const target = lookup(c.key, q.get('layout') ?? '');
     const f = q.get('family');
@@ -267,17 +278,34 @@ export async function wireStudio(root: HTMLElement) {
     )
       message = 'Some link settings were unavailable. Studio opened a supported Original layout.';
   } else restoreDraft();
+  const layoutPicker = byId('layout-picker');
   function syncChoices() {
     const c = get(row.category)!;
     category.value = row.category;
     family.replaceChildren(...Object.keys(c.defaults).map((key) => new Option(pretty(key), key)));
     family.value = row.family;
-    layout.replaceChildren(
-      ...all
-        .filter((x) => x.category === row.category && x.family === row.family)
-        .map((x) => new Option(x.label, x.layout)),
-    );
+    const matching = all.filter((x) => x.category === row.category && x.family === row.family);
+    layout.replaceChildren(...matching.map((x) => new Option(x.label, x.layout)));
     layout.value = row.layout;
+    layoutPicker.replaceChildren(
+      ...matching.map((item) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'layout-pick';
+        button.setAttribute('aria-pressed', String(item.layout === row.layout));
+        const img = document.createElement('img');
+        img.src = asset(item.image);
+        img.alt = '';
+        img.loading = 'lazy';
+        img.width = item.width * 2;
+        img.height = item.height * 2;
+        const caption = document.createElement('span');
+        caption.textContent = item.label;
+        button.append(img, caption);
+        button.addEventListener('click', () => choose(item));
+        return button;
+      }),
+    );
     guide.href =
       root.dataset.install +
       row.category +
@@ -580,6 +608,17 @@ export async function wireStudio(root: HTMLElement) {
     byId('export-result').textContent = '';
     exportDialog.showModal();
   });
+  byId('copy-script').addEventListener('click', async () => {
+    const result = byId('export-result');
+    try {
+      const response = await fetch(asset(get(row.category)!.script));
+      if (!response.ok) throw Error('Script unavailable.');
+      await navigator.clipboard.writeText(await response.text());
+      result.textContent = 'Script copied. Paste into a new Scriptable script.';
+    } catch {
+      result.textContent = 'Could not copy script. Use Download script instead.';
+    }
+  });
   byId('copy-settings').addEventListener('click', async () => {
     const output = byId<HTMLTextAreaElement>('export-json'),
       result = byId('export-result');
@@ -590,6 +629,22 @@ export async function wireStudio(root: HTMLElement) {
       output.focus();
       output.select();
       result.textContent = 'Clipboard unavailable. Copy the selected text manually.';
+    }
+  });
+  byId('copy-share').addEventListener('click', async () => {
+    const result = byId('export-result');
+    try {
+      const url = new URL(location.href);
+      url.search = '';
+      url.hash =
+        'preset=' +
+        encodeURIComponent(
+          JSON.stringify({ category: row.category, family: row.family, parameter: JSON.parse(serial) }),
+        );
+      await navigator.clipboard.writeText(url.toString());
+      result.textContent = 'Share link copied.';
+    } catch {
+      result.textContent = 'Could not copy share link.';
     }
   });
   void render();

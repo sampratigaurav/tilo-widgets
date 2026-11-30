@@ -20,6 +20,7 @@ const row = find('clock', 'signature')!;
     >
     <label>Size<select id="studio-family"><option value="medium">Medium</option></select></label>
     <label>Layout<select id="studio-layout"><option value="signature">Signature</option></select></label>
+    <div id="layout-picker" class="layout-picker" role="group" aria-label="Visual layout picker"></div>
     <label
       >Widget theme<select id="widget-theme"><option value="original">Original</option></select></label
     >
@@ -92,10 +93,15 @@ const row = find('clock', 'signature')!;
     <h2 id="export-title">Get your widget.</h2><p id="export-design"></p><p class="eyebrow">
       Release-candidate files
     </p>
-    <a id="export-script" class="button primary" download>Download script</a>
+    <div class="actions">
+      <button id="copy-script" class="primary" type="button">Copy script</button>
+      <a id="export-script" class="button" download>Download script</a>
+    </div>
     <label>Widget settings<textarea readonly id="export-json" rows="6"></textarea></label>
     <div class="actions">
-      <button id="copy-settings" type="button">Copy settings</button><a
+      <button id="copy-settings" class="primary" type="button">Copy settings</button>
+      <button id="copy-share" type="button">Copy share link</button>
+      <a
         class="button"
         id="download-settings"
         download="tilo-settings.json">Download settings</a>
