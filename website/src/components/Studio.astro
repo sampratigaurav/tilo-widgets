@@ -1,0 +1,114 @@
+---
+import { catalog, asset, find, link } from '../content/site';
+import Art from './Art.astro';
+const row = find('clock', 'signature')!;
+---
+
+<div
+  id="studio-workspace"
+  data-catalog={asset('catalog.json')}
+  data-assets={link('generated/')}
+  data-install={link('install/')}
+  class="workspace"
+>
+  <aside class="panel form-pane" data-pane="layout" aria-label="Widget selection">
+    <h2 style="font-size:1.3rem">Layout</h2>
+    <label
+      >Category<select id="studio-category"
+        >{catalog.categories.map((c) => <option value={c.key}>{c.label}</option>)}</select
+      ></label
+    >
+    <label>Size<select id="studio-family"><option value="medium">Medium</option></select></label>
+    <label>Layout<select id="studio-layout"><option value="signature">Signature</option></select></label>
+    <label
+      >Widget theme<select id="widget-theme"><option value="original">Original</option></select></label
+    >
+    <button type="button" id="studio-import">Import settings</button>
+  </aside>
+  <section class="preview-panel stack">
+    <div class="row section-head">
+      <h2 style="font-size:1.3rem">Live preview</h2><span class="badge">Sample data</span>
+    </div>
+    <figure class="stage preview-match">
+      <div id="preview-fallback"><Art row={row} eager /></div>
+      <canvas id="studio-canvas" role="img" aria-label={row.alt} hidden></canvas>
+      <figcaption id="studio-caption">Signature · Medium · Sample data</figcaption>
+    </figure>
+    <p class="notice" id="studio-status" role="status"></p>
+    <button id="retry-preview" type="button" hidden>Retry preview</button>
+    <div class="actions" id="get-widget">
+      <button id="studio-export" class="primary" type="button" disabled>Get widget</button>
+      <a class="button" id="studio-guide" href={link('install/clock/')}>Installation guide</a>
+      <button id="studio-reset" type="button">Reset all</button>
+    </div>
+  </section>
+  <nav class="studio-tabs row" aria-label="Studio panels">
+    <button type="button" data-panel="layout" aria-pressed="true">Layout</button><button
+      type="button"
+      data-panel="style"
+      aria-pressed="false">Style</button
+    ><button type="button" data-panel="content" aria-pressed="false">Content</button>
+  </nav>
+  <aside class="panel inspector stack" aria-label="Widget settings">
+    <div class="form-pane" data-pane="style">
+      <h2 style="font-size:1.3rem">Appearance</h2><div id="appearance-controls" class="controls">
+      </div><button id="reset-appearance" type="button">Reset appearance</button>
+    </div>
+    <div class="form-pane" data-pane="content">
+      <h2 style="font-size:1.3rem">Content</h2><div id="content-controls" class="controls"></div>
+      <details id="demo-panel">
+        <summary>Sample data</summary><p class="muted">Sample values stay in this preview.</p><div
+          id="demo-controls"
+          class="controls"
+        >
+        </div>
+      </details>
+    </div>
+  </aside>
+  <noscript
+    ><div class="notice">
+      Enable JavaScript for live editing, or <a href={link('explore/')}>choose a layout</a> and use its default
+      installation settings.
+    </div></noscript
+  >
+</div>
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <form id="import-form" class="stack">
+    <h2 id="import-title">Import settings</h2>
+    <p>Paste widget settings JSON or a layout key for the selected category.</p>
+    <label>Settings<textarea id="import-payload" maxlength="65536" rows="6"></textarea></label>
+    <label
+      >Or open a JSON file<input id="import-file" type="file" accept=".json,application/json" /></label
+    >
+    <p role="alert" id="import-error"></p>
+    <div class="actions">
+      <button class="primary" type="submit">Validate and import</button><button type="button" data-close
+        >Cancel</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="export-dialog" aria-labelledby="export-title">
+  <div class="stack">
+    <h2 id="export-title">Get your widget.</h2><p id="export-design"></p><p class="eyebrow">
+      Release-candidate files
+    </p>
+    <a id="export-script" class="button primary" download>Download script</a>
+    <label>Widget settings<textarea readonly id="export-json" rows="6"></textarea></label>
+    <div class="actions">
+      <button id="copy-settings" type="button">Copy settings</button><a
+        class="button"
+        id="download-settings"
+        download="tilo-settings.json">Download settings</a>
+    </div>
+    <p role="status" id="export-result"></p>
+    <div class="actions">
+      <a class="button" id="export-guide">Continue to installation</a><button type="button" data-close
+        >Close</button>
+    </div>
+  </div>
+</dialog>
+<script>
+  import { wireStudio } from '../studio';
+  const workspace = document.querySelector<HTMLElement>('#studio-workspace');
+  if (workspace) void wireStudio(workspace);
+</script>

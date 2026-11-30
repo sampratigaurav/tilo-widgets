@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Tilo Widgets">
+<title>Tilo Widgets</title>
+<style>
+.frame{fill:#101010}.tile{fill:#FFFFFF}.last{fill:#9E9E9E}
+@media(prefers-color-scheme:dark){.frame{fill:#FFFFFF}.tile{fill:#101010}.last{fill:#737373}}
+</style>
+<rect class="frame" width="64" height="64" rx="14"/>
+<rect class="tile" x="12" y="12" width="19" height="19" rx="5"/>
+<rect class="tile" x="33" y="12" width="19" height="19" rx="5"/>
+<rect class="tile" x="12" y="33" width="19" height="19" rx="5"/>
+<rect class="last" x="33" y="33" width="19" height="19" rx="5"/>
+</svg>

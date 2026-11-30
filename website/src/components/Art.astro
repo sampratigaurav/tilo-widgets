@@ -1,0 +1,15 @@
+---
+import { asset, type Layout } from '../content/site';
+const { row, eager = false } = Astro.props as { row: Layout; eager?: boolean };
+---
+
+<img
+  class="art"
+  src={asset(row.image)}
+  width={row.width * 2}
+  height={row.height * 2}
+  alt={row.alt}
+  loading={eager ? 'eager' : 'lazy'}
+  decoding="async"
+  fetchpriority={eager ? 'high' : undefined}
+/>

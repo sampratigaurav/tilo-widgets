@@ -1,0 +1,31 @@
+---
+import { link, human, type Layout } from '../content/site';
+import Art from './Art.astro';
+const { rows, filter = false } = Astro.props as { rows: Layout[]; filter?: boolean };
+---
+
+<div class="grid cards" id={filter ? 'results' : undefined}>
+  {
+    rows.map((row) => (
+      <a
+        class="card"
+        data-result={filter ? '' : undefined}
+        data-category={row.category}
+        data-family={row.family}
+        data-name={row.label}
+        data-search={row.label + ' ' + row.tags.join(' ')}
+        href={link(row.route)}
+      >
+        <span class="frame">
+          <Art row={row} />
+        </span>
+        <>
+          <h3>{row.label}</h3>
+          <small>
+            {human(row.category)} · {human(row.family)} · Original
+          </small>
+        </>
+      </a>
+    ))
+  }
+</div>

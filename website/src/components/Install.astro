@@ -1,0 +1,263 @@
+---
+import { catalog, asset, link, studio, find, human, type Category } from '../content/site';
+const { category } = Astro.props as { category?: Category };
+const row = category ? find(category.key, category.featured)! : null;
+const steps = [
+  ['Install Scriptable', 'Get Scriptable from the App Store on your iPhone. Tilo runs inside it.'],
+  [
+    'Get the category script',
+    'Open the category guide. Open the file in Scriptable, or copy the whole script and paste it into a new script.',
+  ],
+  [
+    'Add the Home Screen widget',
+    'Touch and hold the Home Screen, tap Edit, then Add Widget. Choose Scriptable and pick the shown size.',
+  ],
+  [
+    'Choose the script and paste settings',
+    'Edit the widget, select the Tilo script, then paste the settings into Parameter.',
+  ],
+  [
+    'Check the result',
+    'Compare the layout and size. Complete any category-specific setup in Scriptable.',
+  ],
+];
+---
+
+<div class:list={['install-body', { 'install-with-rail': category }]}>
+  {
+    category && (
+      <aside class="install-rail">
+        <details open>
+          <summary>Widget guides</summary>
+          <nav aria-label="Widget guides" class="stack">
+            {catalog.categories.map((c) => (
+              <a
+                href={link('install/' + c.key + '/')}
+                aria-current={c.key === category.key ? 'page' : undefined}
+              >
+                {c.label}
+              </a>
+            ))}
+          </nav>
+        </details>
+      </aside>
+    )
+  }
+  <div>
+    {
+      category && row ? (
+        <>
+          <p>{category.setup}</p>
+          <p>
+            Requires Scriptable and an iPhone. Supported sizes are{' '}
+            {Object.keys(category.defaults).map(human).join(', ')}.
+          </p>
+          <p>
+            <a href={link('explore/' + category.key + '/')}>Explore {category.label} layouts</a>
+          </p>
+          <div class="feature stack" style="margin-top:24px">
+            <p class="eyebrow">
+              Release candidate · <code>{catalog.revision.slice(0, 7)}</code>
+            </p>
+            <div class="actions">
+              <a class="button primary" href={asset(category.script)} download>
+                Get {category.script.split('/').at(-1)}
+              </a>
+              <a class="button" href={asset(category.offlineStudio)} download>
+                Get offline Studio
+              </a>
+            </div>
+            <label>
+              Choose a layout
+              <select id="install-layout" data-default={row.layout}>
+                {catalog.layouts
+                  .filter((x) => x.category === category.key)
+                  .map((x) => (
+                    <option value={x.layout} data-family={x.family} selected={row.layout === x.layout}>
+                      {x.label} · {x.family}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <p>
+              Choose the <strong id="install-size">{row.family}</strong> Home Screen widget.
+            </p>
+            <label>
+              Default widget settings
+              <textarea id="install-settings" rows="3" readonly>
+                {JSON.stringify({ layout: row.layout, theme: 'original' }, null, 2)}
+              </textarea>
+            </label>
+            <div class="actions">
+              <button id="copy-install" type="button">
+                Copy settings
+              </button>
+              <a
+                id="customize-install"
+                class="button"
+                href={studio(row)}
+                data-studio-base={link('studio/')}
+                data-category={category.key}
+              >
+                Customize first
+              </a>
+            </div>
+            <p id="install-result" role="status" />
+          </div>
+        </>
+      ) : (
+        <div class="grid" style="margin-top:24px">
+          {catalog.categories.map((c) => (
+            <a class="card" href={link('install/' + c.key + '/')}>
+              <h3>{c.label}</h3>
+              <small>{c.count} layouts</small>
+            </a>
+          ))}
+        </div>
+      )
+    }
+    <div class="section" id="installation-steps" data-wizard>
+      <h2>Install in five steps</h2>
+      <nav aria-label="Installation steps" class="row">
+        {
+          steps.map(([name], i) => (
+            <a class="chip" href={'#step-' + (i + 1)}>
+              {i + 1}. {name}
+            </a>
+          ))
+        }
+      </nav>
+      <div id="wizard-actions" class="row" style="margin-top:20px" hidden>
+        <button type="button" data-back>Back</button><span role="status" data-step-label></span><button
+          type="button"
+          data-next>Continue</button
+        >
+        <button type="button" data-all>Read all steps</button>
+      </div>
+      <ol class="stack" style="padding-inline-start:24px">
+        {
+          steps.map(([name, description], i) => (
+            <li id={'step-' + (i + 1)} data-step>
+              <>
+                <h3>{name}</h3>
+                <p>{description}</p>
+              </>
+              {i === 0 && (
+                <a href="https://apps.apple.com/app/scriptable/id1405459188">
+                  Open Scriptable in the App Store
+                </a>
+              )}
+            </li>
+          ))
+        }
+      </ol>
+      <p>
+        iOS schedules updates. If the widget is blank or the size is wrong, check <a
+          href={link('troubleshooting/')}>Troubleshooting</a
+        >.
+      </p>
+      {
+        category && (
+          <p id="configuration-reference">
+            <a href={asset(category.guide)} download>
+              Download the detailed {category.label} configuration reference
+            </a>
+          </p>
+        )
+      }
+    </div>
+  </div>
+  {
+    category && (
+      <aside class="install-contents">
+        <details open>
+          <summary>On this page</summary>
+          <nav aria-label="On this page" class="stack">
+            <a href="#install-layout">Layout and settings</a>
+            <a href="#installation-steps">Installation steps</a>
+            <a href="#configuration-reference">Configuration reference</a>
+          </nav>
+        </details>
+      </aside>
+    )
+  }
+</div>
+<script>
+  if (matchMedia('(max-width:760px)').matches) {
+    for (const rail of document.querySelectorAll<HTMLDetailsElement>(
+      '.install-rail details, .install-contents details',
+    ))
+      rail.open = false;
+  }
+  const selector = document.querySelector<HTMLSelectElement>('#install-layout');
+  if (selector) {
+    const raw = new URLSearchParams(location.search).get('layout');
+    if (raw && [...selector.options].some((o) => o.value === raw)) selector.value = raw;
+    const settings = document.querySelector<HTMLTextAreaElement>('#install-settings')!;
+    const studio = document.querySelector<HTMLAnchorElement>('#customize-install')!;
+    function updateInstall() {
+      const family = selector!.selectedOptions[0].dataset.family!;
+      document.querySelector('#install-size')!.textContent = family;
+      settings.value = JSON.stringify({ layout: selector!.value, theme: 'original' }, null, 2);
+      studio.href =
+        studio.dataset.studioBase +
+        '?' +
+        new URLSearchParams({
+          category: studio.dataset.category!,
+          family,
+          layout: selector!.value,
+          theme: 'original',
+        });
+    }
+    selector.addEventListener('change', updateInstall);
+    updateInstall();
+    document.querySelector('#copy-install')!.addEventListener('click', async () => {
+      const status = document.querySelector('#install-result')!;
+      try {
+        await navigator.clipboard.writeText(settings.value);
+        status.textContent = 'Settings copied. Paste into Parameter.';
+      } catch {
+        settings.focus();
+        settings.select();
+        status.textContent = 'Clipboard unavailable. Copy the selected text manually.';
+      }
+    });
+  }
+  const wizard = document.querySelector('[data-wizard]');
+  if (wizard) {
+    const panels = [...wizard.querySelectorAll<HTMLElement>('[data-step]')];
+    const back = wizard.querySelector<HTMLButtonElement>('[data-back]')!,
+      next = wizard.querySelector<HTMLButtonElement>('[data-next]')!;
+    const controls = wizard.querySelector<HTMLElement>('#wizard-actions')!;
+    let active = 0,
+      all = false;
+    const mobile = matchMedia('(max-width:760px)');
+    const update = () => {
+      controls.hidden = !mobile.matches;
+      panels.forEach((panel, i) => (panel.hidden = mobile.matches && !all && i !== active));
+      back.disabled = all || active === 0;
+      next.disabled = all || active === panels.length - 1;
+      wizard.querySelector('[data-step-label]')!.textContent = active + 1 + ' / ' + panels.length;
+    };
+    back.addEventListener('click', () => {
+      active--;
+      update();
+    });
+    next.addEventListener('click', () => {
+      active++;
+      update();
+    });
+    wizard.querySelector('[data-all]')!.addEventListener('click', (e) => {
+      all = !all;
+      (e.currentTarget as HTMLElement).textContent = all ? 'Show one step' : 'Read all steps';
+      update();
+    });
+    for (const [i, a] of [...wizard.querySelectorAll('nav a')].entries())
+      a.addEventListener('click', () => {
+        active = i;
+        update();
+      });
+    mobile.addEventListener('change', update);
+    update();
+  }
+</script>

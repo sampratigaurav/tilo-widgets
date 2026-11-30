@@ -1,0 +1,7 @@
+.astro/
+.generated/
+public/generated/
+dist/
+playwright-report/
+test-results/
+.generated-stage-*/

@@ -1,0 +1,574 @@
+---
+import Shell from '../layouts/Shell.astro';
+import Art from '../components/Art.astro';
+import Cards from '../components/Cards.astro';
+import Gallery from '../components/Gallery.astro';
+import Install from '../components/Install.astro';
+import Studio from '../components/Studio.astro';
+import {
+  catalog,
+  collections,
+  info,
+  faq,
+  link,
+  asset,
+  find,
+  human,
+  studio,
+  install,
+  categoryFor,
+} from '../content/site';
+export function getStaticPaths() {
+  return [
+    { params: { route: undefined }, props: { kind: 'home', key: '' } },
+    ...['explore', 'collections', 'studio', 'install'].map((kind) => ({
+      params: { route: kind },
+      props: { kind, key: '' },
+    })),
+    ...catalog.categories.flatMap((c) => [
+      { params: { route: 'explore/' + c.key }, props: { kind: 'category', key: c.key } },
+      { params: { route: 'install/' + c.key }, props: { kind: 'guide', key: c.key } },
+    ]),
+    ...catalog.layouts.map((r) => ({
+      params: { route: r.route.slice(0, -1) },
+      props: { kind: 'detail', key: r.key },
+    })),
+    ...collections.map((c) => ({
+      params: { route: 'collections/' + c.key },
+      props: { kind: 'collection', key: c.key },
+    })),
+    ...info.map((x) => ({ params: { route: x.path }, props: { kind: 'info', key: x.path } })),
+  ];
+}
+const { kind, key } = Astro.props;
+const row = kind === 'detail' ? catalog.layouts.find((r) => r.key === key) : undefined;
+const cat =
+  kind === 'category' || kind === 'guide'
+    ? categoryFor(key)
+    : row
+      ? categoryFor(row.category)
+      : undefined;
+const collection = kind === 'collection' ? collections.find((c) => c.key === key) : undefined;
+const article = kind === 'info' ? info.find((c) => c.path === key) : undefined;
+const pageMap: Record<string, [string, string]> = {
+  home: ['Tilo', 'Discover, personalize and install beautifully designed widgets for your iPhone.'],
+  explore: ['Explore widgets', 'Find your next Home Screen widget in the Original collection.'],
+  collections: ['Choose your personality.', 'Five distinct aesthetics. One Tilo experience.'],
+  studio: ['Tilo Studio', 'Choose a layout and make it yours.'],
+  install: ['Install your first widget', 'Set up Tilo with Scriptable on your iPhone.'],
+};
+const [title, description] = row
+  ? [row.label, cat!.summary]
+  : collection
+    ? [collection.name + '.', collection.line]
+    : article
+      ? [article.title, article.description]
+      : cat
+        ? [kind === 'guide' ? 'Install ' + cat.label : cat.label, cat.summary]
+        : pageMap[kind];
+const featured = ['clock', 'life', 'battery', 'weather', 'moon', 'year', 'calendar', 'day'].map((k) => {
+  const c = categoryFor(k);
+  return find(k, c.featured)!;
+});
+const hero = [featured[0], find('life', 'age')!, find('battery', 'power-mini')!];
+const tiles = cat ? catalog.layouts.filter((r) => r.category === cat.key) : catalog.layouts;
+const sample = cat ? find(cat.key, cat.featured) : undefined;
+---
+
+<Shell
+  title={title}
+  description={description}
+  collection={collection?.key}
+  compact={kind === 'studio'}
+  image={(row ?? sample ?? (kind === 'home' ? hero[0] : null))?.image}
+>
+  {
+    kind === 'home' ? (
+      <>
+        <section class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">iPhone widgets · Original collection</p>
+            <h1>
+              Your screen.
+              <br />
+              Your personality.
+            </h1>
+            <p class="lede">{description}</p>
+            <div class="actions">
+              <>
+                <a class="button primary" href={link('explore/')}>
+                  Explore widgets <span aria-hidden="true">↗</span>
+                </a>
+                <a class="button" href={link('install/')}>
+                  How it works
+                </a>
+              </>
+            </div>
+          </div>
+          <figure class="hero-stage" aria-label="Original collection widgets with sample data">
+            {hero.map((r, i) => (
+              <Art row={r} eager={i === 0} />
+            ))}
+          </figure>
+        </section>
+        <div class="stats">
+          <>
+            <div>
+              <>
+                <strong>159</strong>
+                <span class="muted">Original layouts</span>
+              </>
+            </div>
+            <div>
+              <>
+                <strong>10</strong>
+                <span class="muted">Widget categories</span>
+              </>
+            </div>
+            <div>
+              <>
+                <strong>Free</strong>
+                <span class="muted">No Tilo account</span>
+              </>
+            </div>
+          </>
+        </div>
+        <section class="section">
+          <div class="row section-head">
+            <>
+              <h2>Something for every day.</h2>
+              <a href={link('explore/')}>Explore all layouts →</a>
+            </>
+          </div>
+          <div class="grid category-grid">
+            {catalog.categories.map((c) => (
+              <a class="card category-card" href={link('explore/' + c.key + '/')}>
+                <span class="symbol" aria-hidden="true">
+                  {c.symbol}
+                </span>
+                <h3>{c.label}</h3>
+                <small>{c.count} layouts</small>
+              </a>
+            ))}
+          </div>
+        </section>
+        <section class="section">
+          <>
+            <h2>Featured layouts</h2>
+            <Cards rows={featured} />
+          </>
+        </section>
+        <section class="section split">
+          <>
+            <div class="stage">
+              <Art row={hero[0]} />
+            </div>
+            <div class="stack">
+              <>
+                <h2>Make it yours.</h2>
+                <p class="lede">
+                  Try an LED color, adjust the glow, and preview your design before putting it on your
+                  iPhone.
+                </p>
+                <div>
+                  <a class="button primary" href={studio(hero[0])}>
+                    Open Tilo Studio
+                  </a>
+                </div>
+              </>
+            </div>
+          </>
+        </section>
+        <section class="section">
+          <>
+            <h2>One screen. Many personalities.</h2>
+            <div class="grid collection-grid">
+              {collections.map((c) => (
+                <a class="card" href={link('collections/' + c.key + '/')}>
+                  <p class="eyebrow">{c.key === 'original' ? 'Release candidate' : 'Coming soon'}</p>
+                  <h3>{c.name}</h3>
+                  <p>{c.line}</p>
+                </a>
+              ))}
+            </div>
+          </>
+        </section>
+        <section class="section">
+          <>
+            <h2>From browsing to your Home Screen</h2>
+            <div class="grid">
+              {[
+                ['Discover', 'Find the layout and size that fit your screen.'],
+                ['Personalize', 'Preview your design in Studio and copy its settings.'],
+                ['Install', 'Add the widget in Scriptable using the matching guide.'],
+              ].map(([h, p]) => (
+                <div class="feature stack">
+                  <h3>{h}</h3>
+                  <p>{p}</p>
+                </div>
+              ))}
+            </div>
+          </>
+        </section>
+        <section class="section split">
+          <>
+            <div class="stack">
+              <>
+                <h2>Private by design.</h2>
+                <p class="lede">
+                  Studio uses sample data. Your widget settings stay in your browser, and personal widget
+                  data stays in Scriptable.
+                </p>
+                <a href={link('privacy/')}>Read about privacy →</a>
+              </>
+            </div>
+            <div class="faq">
+              {faq.slice(0, 3).map(([q, a]) => (
+                <details>
+                  <summary>{q}</summary>
+                  <p>{a}</p>
+                </details>
+              ))}
+              <a href={link('faq/')}>All questions →</a>
+            </div>
+          </>
+        </section>
+        <section class="section">
+          <div class="feature stack">
+            <>
+              <h2>Your next Home Screen starts here.</h2>
+              <div>
+                <a class="button primary" href={link('explore/')}>
+                  Explore widgets
+                </a>
+              </div>
+            </>
+          </div>
+        </section>
+      </>
+    ) : (
+      <>
+        <div class="intro">
+          {row ? (
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+              <a href={link('explore/')}>Explore</a>
+              <span aria-hidden="true">/</span>
+              <a href={link('explore/' + row.category + '/')}>{cat?.label}</a>
+              <span aria-hidden="true">/</span>
+              <span>{row.label}</span>
+            </nav>
+          ) : collection ? (
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+              <a href={link('collections/')}>Collections</a>
+              <span aria-hidden="true">/</span>
+              <span>{collection.name}</span>
+            </nav>
+          ) : null}
+          <>
+            <h1>{title}</h1>
+            <p class="lede">{description}</p>
+          </>
+        </div>
+        {kind === 'explore' && <Gallery rows={tiles} />}
+        {kind === 'category' && cat && sample && (
+          <>
+            <section class="split feature">
+              <div class="stack">
+                <h2>{cat.count} Original layouts</h2>
+                <div class="row">
+                  {Object.keys(cat.defaults).map((size) => (
+                    <span class="badge">
+                      {human(size)} · {tiles.filter((r) => r.family === size).length}
+                    </span>
+                  ))}
+                </div>
+                <p>{cat.setup}</p>
+                <div>
+                  <a class="button" href={link('install/' + cat.key + '/')}>
+                    Installation guide
+                  </a>
+                </div>
+              </div>
+              <div class="stage">
+                <Art row={sample} eager />
+              </div>
+            </section>
+            <section class="section">
+              <h2>Find your layout</h2>
+              <Gallery rows={tiles} category={cat.key} />
+            </section>
+          </>
+        )}
+        {kind === 'detail' && row && cat && (
+          <>
+            <section class="split">
+              <figure class="stage">
+                <Art row={row} eager />
+                <figcaption>
+                  Sample data · {row.width} × {row.height} pt reference
+                </figcaption>
+              </figure>
+              <div class="stack">
+                <div class="row">
+                  <span class="badge">{cat.label}</span>
+                  <span class="badge">{human(row.family)}</span>
+                  <span class="badge">Original</span>
+                </div>
+                <p class="lede">{cat.setup}</p>
+                <div class="actions">
+                  <a class="button primary" href={studio(row)}>
+                    Customize this widget
+                  </a>
+                  <a class="button" href={install(row)}>
+                    Install default
+                  </a>
+                </div>
+              </div>
+            </section>
+            <article class="article section">
+              <h2>Features and compatibility</h2>
+              <p>
+                Implements the {human(row.family)} Scriptable widget family. Customize LED edition,
+                illumination, brightness and geometry in Studio.
+              </p>
+              <details>
+                <summary>Setup and data</summary>
+                <p>{cat.setup}</p>
+                <a href={install(row)}>Open the installation guide</a>
+              </details>
+              <details>
+                <summary>Refresh and appearance</summary>
+                <p>
+                  iOS decides when the Home Screen widget refreshes. Tint, font rendering and size can
+                  vary by device.
+                </p>
+              </details>
+            </article>
+            <section class="section">
+              <h2>Related layouts</h2>
+              <Cards rows={tiles.filter((r) => r.key !== row.key).slice(0, 4)} />
+            </section>
+          </>
+        )}
+        {kind === 'collections' && (
+          <div class="grid collection-grid">
+            {collections.map((c) => (
+              <a class="card stack" href={link('collections/' + c.key + '/')}>
+                <p class="eyebrow">
+                  {c.key === 'original' ? '159 Original layouts · Release candidate' : 'Coming soon'}
+                </p>
+                <h2>{c.name}.</h2>
+                {c.key === 'original' ? (
+                  <div style="max-width:390px">
+                    <Art row={hero[0]} eager />
+                  </div>
+                ) : (
+                  <div class="collection-sample" aria-hidden="true">
+                    {c.sample}
+                  </div>
+                )}
+                <p>{c.line}</p>
+              </a>
+            ))}
+          </div>
+        )}
+        {kind === 'collection' && collection && (
+          <>
+            <section class="split feature">
+              <div class="stack">
+                <p class="eyebrow">
+                  {collection.key === 'original' ? 'Release candidate' : 'Coming soon'}
+                </p>
+                <h2>{collection.body}</h2>
+                {collection.key === 'original' ? (
+                  <div class="actions">
+                    <a class="button primary" href={link('explore/?theme=original')}>
+                      Explore 159 layouts
+                    </a>
+                    <a class="button" href={link('install/')}>
+                      Installation guide
+                    </a>
+                  </div>
+                ) : (
+                  <p>
+                    This concept is in development. Original is ready to explore in the release-candidate
+                    preview.
+                  </p>
+                )}
+              </div>
+              {collection.key === 'original' ? (
+                <div class="stage">
+                  <Art row={hero[0]} eager />
+                </div>
+              ) : (
+                <figure class="stage">
+                  <div class="collection-sample" aria-hidden="true">
+                    {collection.sample}
+                  </div>
+                  <figcaption>Collection concept</figcaption>
+                </figure>
+              )}
+            </section>
+            <section class="section">
+              <div class="row section-head">
+                <h2>
+                  {collection.key === 'original' ? 'Explore Original' : 'Explore the Original preview'}
+                </h2>
+                <a href={link('collections/')}>All collections</a>
+              </div>
+              <Cards rows={featured.slice(0, 4)} />
+            </section>
+          </>
+        )}
+        {kind === 'studio' && <Studio />}
+        {(kind === 'install' || kind === 'guide') && <Install category={cat} />}
+        {kind === 'info' && article && (
+          <article class="article stack">
+            {key === 'docs' && (
+              <>
+                <a class="button" href={link('install/')}>
+                  Installation overview
+                </a>
+                <label>
+                  Find a guide
+                  <input id="guide-search" type="search" placeholder="Search topics or widget names" />
+                </label>
+                <div class="grid" id="guide-results">
+                  {catalog.categories.map((c) => (
+                    <a class="card" data-guide href={link('install/' + c.key + '/')}>
+                      <h3>{c.label}</h3>
+                      <p>{c.setup}</p>
+                    </a>
+                  ))}
+                </div>
+                <p id="guide-count" role="status" />
+              </>
+            )}
+            {key === 'faq' && (
+              <div class="faq">
+                {faq.map(([q, a]) => (
+                  <details>
+                    <summary>{q}</summary>
+                    <p>{a}</p>
+                  </details>
+                ))}
+              </div>
+            )}
+            {key === 'troubleshooting' && (
+              <div class="faq">
+                {[
+                  [
+                    'The wrong layout or size appears',
+                    'Open Edit Widget and check that the Scriptable size matches the layout. Use the category guide to copy the correct Parameter settings.',
+                  ],
+                  [
+                    'My widget is blank',
+                    'Open the script in Scriptable and check its setup prompt. Calendar, Weather, GitHub, Life and Countdown may need a source, event or profile.',
+                  ],
+                  [
+                    'The widget is not refreshing',
+                    'Run the script once in Scriptable. iOS determines Home Screen update timing.',
+                  ],
+                  [
+                    'I could not copy the settings',
+                    'Use the Download settings action in Studio or select the visible JSON and copy it manually.',
+                  ],
+                  [
+                    'Weather or Calendar access changed',
+                    'Check Location Services or Calendar permissions for Scriptable in iOS Settings, then restore the intended source in the widget setup.',
+                  ],
+                  [
+                    'GitHub asks for authentication',
+                    'Set up credentials in the Scriptable widget’s Keychain flow. Keep tokens out of Studio and Parameter.',
+                  ],
+                ].map(([q, a]) => (
+                  <details>
+                    <summary>{q}</summary>
+                    <p>{a}</p>
+                  </details>
+                ))}
+              </div>
+            )}
+            {key === 'changelog' && (
+              <>
+                <h2>Original release candidate</h2>
+                <p>
+                  Ten widget categories, 159 layouts, and a shared theme engine. Stage 4B merged at{' '}
+                  <a href="https://github.com/sampratigaurav/tilo-widgets/commit/535dcc7dbe63d1b40945fdc224cb2c8008643264">
+                    535dcc7
+                  </a>
+                  .
+                </p>
+                <h2>Website preview</h2>
+                <p>
+                  This local preview adds Explore, Studio and installation guides. A stable public
+                  release remains pending.
+                </p>
+              </>
+            )}
+            {key === 'privacy' && (
+              <>
+                <h2>In your browser</h2>
+                <p>
+                  Studio uses fictional data and stores the website appearance and last valid draft on
+                  this device. Tilo has no account, backend, analytics or runtime third-party API calls
+                  on this site.
+                </p>
+                <button type="button" id="clear-site-data">
+                  Clear website settings
+                </button>
+                <p id="privacy-result" role="status" />
+                <h2>On your iPhone</h2>
+                <p>
+                  Installed widgets can use device permissions or services such as Open-Meteo and GitHub.
+                  Calendar data, GitHub tokens, Countdown libraries and Life profiles stay in their
+                  corresponding Scriptable flows.
+                </p>
+              </>
+            )}
+            {key === 'licenses' && (
+              <>
+                <h2>Third-party notices</h2>
+                <p>Moon uses Astronomy Engine under the MIT license.</p>
+                <a href={asset('astronomy-license.txt')}>Read the Astronomy Engine license</a>
+                <h2>Release status</h2>
+                <p>
+                  Tilo’s project license decision and Weather provider terms are tracked in the Original
+                  release checklist. Candidate downloads are for preview verification.
+                </p>
+                <a href="https://github.com/sampratigaurav/tilo-widgets/blob/main/docs/release-checklist.md">
+                  View the release checklist
+                </a>
+              </>
+            )}
+          </article>
+        )}
+      </>
+    )
+  }
+</Shell>
+<script>
+  const search = document.querySelector<HTMLInputElement>('#guide-search');
+  if (search)
+    search.addEventListener('input', () => {
+      const rows = [...document.querySelectorAll<HTMLElement>('[data-guide]')];
+      const q = search.value.toLowerCase().trim();
+      let count = 0;
+      for (const row of rows) {
+        row.hidden = !row.textContent!.toLowerCase().includes(q);
+        if (!row.hidden) count++;
+      }
+      document.querySelector('#guide-count')!.textContent = count
+        ? count + ' guides'
+        : 'No matching guides. Try a widget name.';
+    });
+  document.querySelector('#clear-site-data')?.addEventListener('click', () => {
+    const result = document.querySelector('#privacy-result')!;
+    try {
+      for (const key of ['tilo.web.appearance.v1', 'tilo.web.draft.v1']) localStorage.removeItem(key);
+      result.textContent = 'Website preferences cleared.';
+    } catch {
+      result.textContent = 'Your browser did not allow preferences to be cleared.';
+    }
+  });
+</script>

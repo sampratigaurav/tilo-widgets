@@ -1,0 +1,31 @@
+name: Verify website
+on:
+  push:
+    paths: ['website/**', 'src/**', 'dist/**', 'scripts/**', 'docs/**', '.github/workflows/website.yml']
+  pull_request:
+    paths: ['website/**', 'src/**', 'dist/**', 'scripts/**', 'docs/**', '.github/workflows/website.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: website/.node-version
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - run: npm ci --prefix website
+      - run: npm exec --prefix website -- playwright install --with-deps chromium webkit
+      - run: npm run build --prefix website
+      - run: npm run check --prefix website
+      - run: npm run test --prefix website
+      - run: npm run test:e2e --prefix website
+      - uses: actions/upload-artifact@v4
+        if: github.event.repository.private && success()
+        with:
+          name: tilo-private-preview-${{ github.sha }}
+          path: website/dist

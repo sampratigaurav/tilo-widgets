@@ -1,0 +1,17 @@
+---
+import Shell from '../layouts/Shell.astro';
+import { link } from '../content/site';
+---
+
+<Shell title="Page not found" description="Find your way back to the Tilo collection.">
+  <div class="intro stack">
+    <p class="eyebrow">404 · Page not found</p><h1>This page moved or is unavailable.</h1><p>
+      Explore the collection or open an installation guide.
+    </p><div class="actions">
+      <a class="button primary" href={link('explore/')}>Explore widgets</a><a
+        class="button"
+        href={link('install/')}>Installation guide</a
+      ><a class="button" href={link()}>Back home</a>
+    </div>
+  </div>
+</Shell>

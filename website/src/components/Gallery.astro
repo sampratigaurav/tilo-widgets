@@ -1,0 +1,81 @@
+---
+import { catalog, collections, link, type Layout } from '../content/site';
+import Cards from './Cards.astro';
+const { rows, category } = Astro.props as { rows: Layout[]; category?: string };
+---
+
+<div data-gallery data-locked-category={category} class="gallery-shell">
+  <form class="filters" role="search" id="gallery-filters">
+    <label
+      >Search layouts<input
+        name="q"
+        type="search"
+        maxlength="80"
+        placeholder="Try Orbit or Calendar"
+      /></label
+    >
+    {
+      !category && (
+        <label>
+          Category
+          <select name="category">
+            <option value="">All categories</option>
+            {catalog.categories.map((c) => (
+              <option value={c.key}>{c.label}</option>
+            ))}
+          </select>
+        </label>
+      )
+    }
+    <label
+      >Size<select name="family"
+        ><option value="">All sizes</option>{
+          ['small', 'medium', 'large']
+            .filter((f) => rows.some((x) => x.family === f))
+            .map((f) => <option value={f}>{f[0].toUpperCase() + f.slice(1)}</option>)
+        }</select
+      ></label
+    >
+    <label
+      >Collection<select name="theme"
+        ><option value="">All collections</option>{
+          collections.map((c) => (
+            <option value={c.key}>
+              {c.name}
+              {c.key === 'original' ? '' : ' · Coming soon'}
+            </option>
+          ))
+        }</select
+      ></label
+    >
+    <label
+      >Availability<select name="availability"
+        ><option value="">All statuses</option><option value="candidate">Release candidate</option
+        ><option value="soon">Coming soon</option></select
+      ></label
+    >
+    <button type="reset">Clear filters</button>
+  </form>
+  <section aria-label="Layout results">
+    <div class="row results-head">
+      <p aria-live="polite" id="match-count">{rows.length} layouts</p>
+      <label
+        >Sort <select name="sort" form="gallery-filters"
+          ><option value="">Featured</option><option value="name">Name</option></select
+        ></label>
+    </div>
+    <Cards rows={rows} filter />
+    <div id="no-results" class="feature stack" hidden>
+      <h2>No matching layouts</h2><p>Try clearing a filter or browse the collection pages.</p><a
+        href={link('collections/')}>Explore collections</a>
+    </div>
+    <p class="row" style="margin-top:16px">
+      <button id="load-more" type="button" hidden>Load more layouts</button>
+    </p>
+  </section>
+</div>
+<script>
+  import { wireGallery } from '../explore';
+  const container = document.querySelector<HTMLElement>('[data-gallery]');
+  if (container) wireGallery(container);
+</script>

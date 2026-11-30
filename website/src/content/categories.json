@@ -1,0 +1,72 @@
+{
+  "clock": {
+    "label": "Clock",
+    "summary": "A more beautiful way to tell time.",
+    "setup": "Choose your time format and timezone. The clock uses your device’s time. iOS controls Home Screen refresh timing.",
+    "featured": "signature",
+    "symbol": "◷"
+  },
+  "weather": {
+    "label": "Weather",
+    "summary": "See the sky at a glance.",
+    "setup": "Choose a fixed location or allow location in Scriptable. Live weather uses Open-Meteo. Cached data can be displayed when available. The preview uses fictional weather.",
+    "featured": "atmos",
+    "symbol": "☼"
+  },
+  "year": {
+    "label": "Year",
+    "summary": "Watch your year unfold.",
+    "setup": "The widget calculates progress from the calendar in your chosen timezone. It handles leap years and can run offline.",
+    "featured": "epoch",
+    "symbol": "▦"
+  },
+  "battery": {
+    "label": "Battery",
+    "summary": "Power, beautifully visualized.",
+    "setup": "Scriptable reads your iPhone’s battery and charging state. The preview level is simulated.",
+    "featured": "reactor",
+    "symbol": "▰"
+  },
+  "github": {
+    "label": "GitHub",
+    "summary": "See your coding journey.",
+    "setup": "Configure your GitHub username or repositories. Features that need authentication use a token saved in Scriptable’s Keychain. Never paste the token into Studio or the widget parameter.",
+    "featured": "commit",
+    "symbol": "⌘"
+  },
+  "calendar": {
+    "label": "Calendar",
+    "summary": "Make space for what matters.",
+    "setup": "Date-only layouts work without calendar access. Event layouts can request permission in Scriptable. Select sources in setup and change permissions in iOS Settings.",
+    "featured": "signature",
+    "symbol": "▣"
+  },
+  "day": {
+    "label": "Day",
+    "summary": "See where your day goes.",
+    "setup": "Choose a day or time window. Real calendar boundaries and daylight saving affect elapsed time. No permission is needed.",
+    "featured": "continuum",
+    "symbol": "◫"
+  },
+  "moon": {
+    "label": "Moon",
+    "summary": "Stay in touch with the lunar cycle.",
+    "setup": "Lunar events and illumination are calculated offline. Estimated fallback is labeled. The widget needs no location permissions.",
+    "featured": "luna",
+    "symbol": "☾"
+  },
+  "countdown": {
+    "label": "Countdown",
+    "summary": "Make every moment count.",
+    "setup": "Create an event, recurrence, group, or saved instance inside Scriptable. Dates and event titles stay in its local library.",
+    "featured": "epoch",
+    "symbol": "◴"
+  },
+  "life": {
+    "label": "Life",
+    "summary": "A different perspective on time.",
+    "setup": "Create a local profile and choose a timezone in Scriptable. A visualization horizon is optional and represents a range you choose.",
+    "featured": "existence",
+    "symbol": "♡"
+  }
+}

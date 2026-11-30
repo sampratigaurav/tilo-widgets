@@ -1,0 +1,170 @@
+---
+import '../styles/site.css';
+import { link, asset, info } from '../content/site';
+const { title, description, collection = 'original', compact = false, image } = Astro.props;
+const nav = [
+  ['Explore', 'explore/'],
+  ['Collections', 'collections/'],
+  ['Studio', 'studio/'],
+  ['Installation', 'install/'],
+];
+const appearance = [
+  ['follow-collection', 'Follow collection'],
+  ['neutral-light', 'Neutral light'],
+  ['neutral-dark', 'Neutral dark'],
+  ['system', 'System'],
+];
+---
+
+<!doctype html>
+<html lang="en" data-collection={collection} data-ui-theme={collection}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title === 'Tilo' ? 'Tilo — Your screen. Your personality.' : title + ' · Tilo'}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={title + ' · Tilo'} />
+    <meta property="og:description" content={description} />
+    {image && <meta property="og:image" content={asset(image)} />}
+    <link rel="icon" href={link('favicon.ico')} sizes="any" />
+    <link rel="icon" href={link('favicon-light-32.png')} type="image/png" sizes="32x32" />
+    <link rel="icon" href={link('favicon.svg')} type="image/svg+xml" />
+    <script is:inline>
+      try {
+        const root = document.documentElement,
+          key = 'tilo.web.appearance.v1';
+        let mode = 'follow-collection';
+        try {
+          mode = localStorage.getItem(key) || mode;
+        } catch {}
+        const media = matchMedia('(prefers-color-scheme: dark)');
+        const modes = ['follow-collection', 'neutral-light', 'neutral-dark', 'system'];
+        if (!modes.includes(mode)) mode = modes[0];
+        const apply = () => {
+          root.dataset.uiTheme =
+            mode === 'system'
+              ? media.matches
+                ? 'original'
+                : 'neutral-light'
+              : mode === 'neutral-dark'
+                ? 'original'
+                : mode === 'neutral-light'
+                  ? mode
+                  : root.dataset.collection || 'original';
+        };
+        if (mode === 'system') media.addEventListener('change', apply);
+        apply();
+        document.addEventListener('DOMContentLoaded', () => {
+          const controls = [...document.querySelectorAll('[data-appearance]')];
+          for (const control of controls) {
+            control.value = mode;
+            control.addEventListener('change', () => {
+              if (mode === 'system') media.removeEventListener('change', apply);
+              mode = modes.includes(control.value) ? control.value : modes[0];
+              if (mode === 'system') media.addEventListener('change', apply);
+              try {
+                localStorage.setItem(key, mode);
+              } catch {}
+              for (const other of controls) other.value = mode;
+              apply();
+            });
+          }
+          const menu = document.querySelector('#site-menu'),
+            open = document.querySelector('#menu-open');
+          if (menu && open) {
+            open.addEventListener('click', () => menu.showModal());
+            menu.addEventListener('close', () => open.focus());
+          }
+        });
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <a class="button skip" href="#main">Skip to content</a>
+    <header class="header">
+      <div class="wrap">
+        <a class="brand" href={link()} aria-label="Tilo home">
+          <img class="brand-dark" src={link('brand/compact-dark.svg')} width="92" height="33" alt="" />
+          <img class="brand-light" src={link('brand/compact-light.svg')} width="92" height="33" alt="" />
+        </a>
+        <nav class="nav" aria-label="Main navigation">
+          {
+            nav.map(([name, path]) => (
+              <a href={link(path)} aria-current={Astro.url.pathname === link(path) ? 'page' : undefined}>
+                {name}
+              </a>
+            ))
+          }
+        </nav>
+        <div class="head-actions">
+          <label class="desktop-appearance"
+            >Appearance<select data-appearance
+              >{appearance.map(([v, t]) => <option value={v}>{t}</option>)}</select
+            ></label
+          >
+          {
+            compact && (
+              <a class="button primary" href="#get-widget">
+                Get widget
+              </a>
+            )
+          }
+          <button class="mobile-nav" id="menu-open" type="button" aria-haspopup="dialog">Menu</button>
+        </div>
+      </div>
+      <noscript
+        ><nav class="wrap row" aria-label="Main navigation without JavaScript">
+          {nav.map(([name, path]) => <a href={link(path)}>{name}</a>)}
+        </nav></noscript
+      >
+    </header>
+    <dialog id="site-menu" aria-label="Site menu">
+      <form method="dialog"><button>Close menu</button></form>
+      <nav class="stack" aria-label="Mobile navigation">
+        {
+          nav.map(([name, path]) => (
+            <a class="button" href={link(path)}>
+              {name}
+            </a>
+          ))
+        }
+        <a class="button" href={link('docs/')}>Documentation</a>
+        <label
+          >Appearance<select data-appearance
+            >{appearance.map(([v, t]) => <option value={v}>{t}</option>)}</select
+          ></label
+        >
+      </nav>
+    </dialog>
+    <main id="main" class="wrap" tabindex="-1"><slot /></main>
+    <footer class="foot">
+      <div class="wrap foot-grid">
+        <div>
+          <a class="brand" href={link()} aria-label="Tilo home">
+            <img class="brand-dark" src={link('brand/compact-dark.svg')} width="92" height="33" alt="" />
+            <img
+              class="brand-light"
+              src={link('brand/compact-light.svg')}
+              width="92"
+              height="33"
+              alt=""
+            />
+          </a><p>Your screen. Your personality.</p><p>Release-candidate preview</p>
+        </div>
+        <div>
+          <h3>Discover</h3>{nav.slice(0, 3).map(([name, path]) => <a href={link(path)}>{name}</a>)}
+        </div>
+        <div>
+          <h3>Help</h3><a href={link('install/')}>Installation</a>{
+            info.slice(0, 3).map((item) => <a href={link(item.path + '/')}>{item.title}</a>)
+          }
+        </div>
+        <div>
+          <h3>Tilo</h3>{info.slice(3).map((item) => <a href={link(item.path + '/')}>{item.title}</a>)}<a
+            href="https://github.com/sampratigaurav/tilo-widgets">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
